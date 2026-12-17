@@ -1,5 +1,3 @@
-import mermaid from 'mermaid';
-
 /** 公众号正文图片上限 1MB，base64 字符串约为原始字节的 1.37 倍。 */
 const MAX_DATA_URL_CHARS = 1_300_000;
 const MAX_CANVAS_PIXELS = 16_000_000;

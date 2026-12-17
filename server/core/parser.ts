@@ -17,8 +17,6 @@ import type {
   TableCell,
   Image,
   Link,
-  Emphasis,
-  Strong,
   InlineCode,
   Text
 } from 'mdast';
