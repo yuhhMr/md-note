@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { extractMermaidBlocks, hashMermaid } from '../../shared/mermaid';
-import { renderMermaidPng } from '../lib/mermaid';
+import { renderMermaidPng } from '../lib/mermaidPngRenderer';
 import { useDebouncedValue } from './useDebouncedValue';
 
 export interface MermaidState {

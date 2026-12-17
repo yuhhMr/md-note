@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AuthStatus, DraftItem, PublishResponse } from '../../shared/types';
-import { api } from '../lib/api';
+import { workbenchApi } from '../lib/workbenchApi';
 import { Dialog } from './Dialog';
 
 interface PublishDialogProps {
@@ -44,7 +44,7 @@ export function PublishDialog({
     setDraftsLoading(true);
     setDraftsError('');
     try {
-      setDrafts(await api.drafts());
+      setDrafts(await workbenchApi.drafts());
     } catch (cause) {
       setDraftsError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -68,7 +68,7 @@ export function PublishDialog({
     setSubmitting(true);
     setError('');
     try {
-      const response = await api.submitDraft({
+      const response = await workbenchApi.submitDraft({
         markdown,
         theme: themeId,
         mermaid,
@@ -91,7 +91,7 @@ export function PublishDialog({
   const publishExisting = async (item: DraftItem) => {
     if (!window.confirm(`确认群发《${item.title}》？发布后无法撤回。`)) return;
     try {
-      await api.publishDraft(item.mediaId);
+      await workbenchApi.publishDraft(item.mediaId);
       notify('已提交群发', 'success');
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : String(cause), 'error');
@@ -101,7 +101,7 @@ export function PublishDialog({
   const removeExisting = async (item: DraftItem) => {
     if (!window.confirm(`删除草稿《${item.title}》？`)) return;
     try {
-      await api.deleteDraft(item.mediaId);
+      await workbenchApi.deleteDraft(item.mediaId);
       setDrafts((prev) => prev.filter((draft) => draft.mediaId !== item.mediaId));
       notify('草稿已删除', 'success');
     } catch (cause) {

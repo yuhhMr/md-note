@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SettingsPayload, SettingsView } from '../../shared/types';
-import { api } from '../lib/api';
+import { workbenchApi } from '../lib/workbenchApi';
 import { Dialog } from './Dialog';
 
 interface SettingsDialogProps {
@@ -15,7 +15,7 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api
+    workbenchApi
       .settings()
       .then((data) => {
         setView(data);
@@ -38,7 +38,7 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
     setSaving(true);
     setError('');
     try {
-      const next = await api.saveSettings(form);
+      const next = await workbenchApi.saveSettings(form);
       setView(next);
       setForm((prev) => ({ ...prev, openAppSecret: '', mpAppSecret: '' }));
       onSaved();

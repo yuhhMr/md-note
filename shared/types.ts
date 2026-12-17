@@ -33,6 +33,13 @@ export interface ConvertResponse {
   title: string;
 }
 
+export interface QrLoginTicket {
+  url: string;
+  state: string;
+  /** state 有效期（秒），用于登录组件的过期提示与刷新。 */
+  expiresIn: number;
+}
+
 export interface WechatUser {
   openid: string;
   nickname: string;

@@ -4,11 +4,11 @@ import type { SessionUser } from './session';
 import { HttpError } from './http';
 import { WeChatApi, buildWechatUrl, isWechatError, WechatError } from '../wechat/constants';
 
-const STATE_TTL_MS = 10 * 60 * 1000;
+const STATE_TTL_MS = 5 * 60 * 1000;
 const stateStore = new Map<string, number>();
 
 /** 生成开放平台扫码登录地址（qrconnect），同时登记一次性 state。 */
-export function createQrLoginUrl(origin: string): { url: string; state: string } {
+export function createQrLoginUrl(origin: string): { url: string; state: string; expiresIn: number } {
   const config = getWechatConfig();
   if (!config.openAppId || !config.openAppSecret) {
     throw new HttpError(
@@ -34,7 +34,7 @@ export function createQrLoginUrl(origin: string): { url: string; state: string }
 
   // self_redirect=true 让回调发生在内嵌 iframe 内，页面本身不跳走。
   const url = `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}&self_redirect=true#wechat_redirect`;
-  return { url, state };
+  return { url, state, expiresIn: STATE_TTL_MS / 1000 };
 }
 
 export function consumeState(state: string): void {

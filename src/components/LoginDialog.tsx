@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { AuthStatus, WechatUser } from '../../shared/types';
-import { api } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import type { AuthStatus, QrLoginTicket, WechatUser } from '../../shared/types';
+import { workbenchApi } from '../lib/workbenchApi';
 import { Dialog } from './Dialog';
+import { IconCheck, IconRefresh, IconWechat } from './icons';
 
 interface LoginDialogProps {
   auth: AuthStatus | null;
@@ -17,81 +18,165 @@ interface LoginMessage {
   error?: string;
 }
 
+type QrViewStatus = 'idle' | 'loading' | 'waiting' | 'confirming' | 'expired' | 'error';
+
 export function LoginDialog({ auth, onClose, onLoggedIn, onOpenSettings }: LoginDialogProps) {
-  const [qrUrl, setQrUrl] = useState('');
+  const [ticket, setTicket] = useState<QrLoginTicket | null>(null);
+  const [status, setStatus] = useState<QrViewStatus>('idle');
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const completingRef = useRef(false);
   const configured = Boolean(auth?.qr.configured);
 
   useEffect(() => {
-    if (!configured) return;
-    let cancelled = false;
+    completingRef.current = false;
+    if (!configured || !agreed) {
+      setTicket(null);
+      setError('');
+      setStatus('idle');
+      return;
+    }
 
-    api
+    let cancelled = false;
+    setTicket(null);
+    setError('');
+    setStatus('loading');
+
+    workbenchApi
       .createQrLogin()
       .then((result) => {
-        if (!cancelled) setQrUrl(result.url);
+        if (cancelled) return;
+        setTicket(result);
+        setStatus('waiting');
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+        if (cancelled) return;
+        setError(cause instanceof Error ? cause.message : String(cause));
+        setStatus('error');
       });
 
     return () => {
       cancelled = true;
     };
-  }, [configured]);
+  }, [agreed, attempt, configured]);
+
+  useEffect(() => {
+    if (!ticket || status !== 'waiting') return;
+    const timer = window.setTimeout(() => setStatus('expired'), ticket.expiresIn * 1000);
+    return () => window.clearTimeout(timer);
+  }, [status, ticket]);
 
   useEffect(() => {
     const onMessage = async (event: MessageEvent<LoginMessage>) => {
-      if (event.origin !== window.location.origin) return;
+      if (event.origin !== window.location.origin || status !== 'waiting' || !ticket || completingRef.current) return;
       const data = event.data;
-      if (!data || data.type !== 'mdnote-wechat-login') return;
+      if (!data || data.type !== 'mdnote-wechat-login' || data.state !== ticket.state) return;
 
       if (data.error) {
         setError(`微信返回错误：${data.error}`);
         return;
       }
-      if (!data.code || !data.state) {
-        setError('回调缺少 code / state，请重新扫码');
+      if (!data.code) {
+        setError('回调缺少 code，请刷新二维码后重试');
+        setStatus('error');
         return;
       }
 
       try {
-        setStatus('正在校验登录…');
-        const result = await api.login(data.code, data.state);
+        completingRef.current = true;
+        setError('');
+        setStatus('confirming');
+        const result = await workbenchApi.login(data.code, ticket.state);
         onLoggedIn(result.user);
         onClose();
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
-        setStatus('');
+        // state 已在服务端消费，失败后必须生成新的二维码，不能重复提交。
+        setStatus('error');
       }
     };
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [onClose, onLoggedIn]);
+  }, [onClose, onLoggedIn, status, ticket]);
+
+  const refresh = () => setAttempt((value) => value + 1);
 
   return (
-    <Dialog
-      title="微信扫码登录"
-      description="登录后可把文章直接提交到公众号草稿箱；不登录也能正常排版与复制。"
-      onClose={onClose}
-      width={480}
-    >
-      {error ? <div className="alert alert-error">{error}</div> : null}
-
+    <Dialog title="微信扫码登录" width={400} onClose={onClose}>
       {configured ? (
-        <div className="qr-panel">
-          {qrUrl ? (
-            <iframe className="qr-frame" src={qrUrl} title="微信扫码登录" />
-          ) : (
-            <div className="qr-placeholder">
-              <span className="spinner" />
-              正在获取二维码…
-            </div>
-          )}
-          <p className="hint">使用微信扫描二维码，登录信息只会保存在本机服务端会话里。</p>
-          {status ? <p className="hint">{status}</p> : null}
+        <div className="wechat-login">
+          {error ? <div className="alert alert-error">{error}</div> : null}
+
+          <div className="login-qr-shell">
+            {ticket && status !== 'loading' && status !== 'error' ? (
+              <iframe
+                className={`login-qr-frame${status === 'expired' ? ' is-expired' : ''}`}
+                src={ticket.url}
+                title="微信登录二维码"
+              />
+            ) : (
+              <div className="login-qr-placeholder">
+                {status === 'loading' ? (
+                  <>
+                    <span className="spinner" />
+                    <span>正在获取二维码…</span>
+                  </>
+                ) : (
+                  <>
+                    <IconWechat width={38} height={38} />
+                    <span>{status === 'error' ? '二维码加载失败' : '同意协议后加载二维码'}</span>
+                  </>
+                )}
+              </div>
+            )}
+
+            {status === 'confirming' ? (
+              <div className="login-qr-overlay">
+                <span className="login-check"><IconCheck width={30} height={30} /></span>
+                <strong>微信授权成功</strong>
+                <span>正在安全登录，请稍候</span>
+              </div>
+            ) : null}
+
+            {status === 'expired' || status === 'error' ? (
+              <div className="login-qr-overlay">
+                <strong>{status === 'expired' ? '二维码已失效' : '暂时无法完成登录'}</strong>
+                <button type="button" className="login-refresh" onClick={refresh}>
+                  <IconRefresh width={14} height={14} />
+                  刷新二维码
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="login-status" aria-live="polite">
+            {status === 'waiting' ? (
+              <>
+                <span><i className="login-waiting-dot" />等待扫码</span>
+                <p>使用微信扫描二维码，并在手机上确认登录</p>
+              </>
+            ) : status === 'confirming' ? (
+              <p>正在校验微信登录凭证…</p>
+            ) : status === 'expired' ? (
+              <p>请刷新二维码后重新扫码</p>
+            ) : (
+              <p>二维码 {ticket ? Math.round(ticket.expiresIn / 60) : 5} 分钟内有效</p>
+            )}
+          </div>
+
+          <p className="login-storage-note">登录用于公众号草稿能力；主题、视图等个性化设置仍仅保存在当前浏览器。</p>
+
+          <label className="login-agreement">
+            <input
+              type="checkbox"
+              checked={agreed}
+              disabled={status === 'confirming'}
+              onChange={(event) => setAgreed(event.target.checked)}
+            />
+            <span>我已阅读并同意《用户服务协议》和《隐私政策》</span>
+          </label>
         </div>
       ) : (
         <div className="empty-config">

@@ -8,12 +8,16 @@
 - 服务端：Node（TypeScript），负责 Markdown → UAST → HTML、MathJax 公式、主题 SCSS 编译、公众号接口
 - 渲染：公式与 Mermaid 在构建 HTML 时内联 SVG，Mermaid 在浏览器端先转 PNG 再回传服务端
 - 主题：9 套内置主题，SCSS 模板 + 注册表，位于 `server/core/themes`
-- 登录：仅接入微信开放平台扫码登录，凭证存于浏览器会话
+- 登录：已接入微信开放平台扫码登录，使用 HttpOnly Cookie 会话；前端通过 Axios HTTP 客户端统一请求、拆包与错误处理
 
 ## 一、登录体系与设置中心（v0.2）
 
 **目标**：统一账号体系，为后续云端能力提供身份与授权基础。
 
+- 已落地
+  - `src/lib/httpClient.ts`：Axios 实例、Cookie 凭证、可选 Bearer 令牌、`Result<T>` 拆包、滑动续期、未认证回调与写请求去重
+  - `LoginDialog.tsx`：TypeScript 扫码组件，覆盖协议确认、加载、等待、授权确认、失败与过期刷新；校验回调 origin 和一次性 state
+  - 主题、视图、设备模式等个性化配置继续仅存 localStorage，不上传服务端，也不因登录或退出而清空
 - 登录方式
   - 微信扫码登录（沿用现有能力，改为走后端会话）
   - 手机号 + 短信验证码登录
@@ -95,6 +99,33 @@
   - 渲染结果按「内容 hash + 主题」缓存
   - 长文档分片渲染，避免主线程阻塞
 
+## 六、Tailwind CSS 评估（v0.2 决策）
+
+**当前结论：暂不引入。** 登录组件参考了 Tailwind 原型的布局与交互，但实现继续使用项目现有 CSS 变量和语义类。
+
+- 当前工作台和文章主题都依赖同一套 CSS 变量体系；现在加入 Tailwind 会形成两套设计令牌，增加主题跟随与暗夜模式的一致性成本
+- 公众号文章最终需要语义化、内联后的 HTML，Tailwind 工具类不能替代 `server/core/themes` 的文章样式，也无法减少这条渲染链路
+- 现有样式已覆盖弹窗、编辑器、主题面板和响应式布局，本次没有为了减少少量 CSS 而增加构建依赖
+- 后续若自定义主题编辑器、设置中心和跨端组件显著增多，再评估 Tailwind CSS 4 + Vite 插件：仅在构建期生成样式，用 `@theme` 映射现有变量，关闭或隔离 Preflight，禁止进入文章最终 HTML，不使用运行时 CDN
+
+## 七、最终编译与分发方案（最后实施）
+
+**原则**：Web 功能、主题格式、渲染内核和接口契约稳定后再启动；桌面与移动端复用同一份 `dist` 前端，不为各端复制业务逻辑。
+
+- 前置条件
+  - Node 专属的渲染逻辑完成模块拆分或 WASM 化；移动端只保留远程 API 与浏览器/WASM 能力
+  - AppSecret、对象存储密钥仍由远程服务端保管，不打入任何安装包
+  - 完成本地草稿迁移、离线提示、文件导入导出与登录回调方案
+- PC：优先采用 **Tauri 2**（成熟开源，系统 WebView + Rust 外壳）
+  - Windows 输出 MSI/NSIS，macOS 输出 DMG，Linux 输出 AppImage/deb
+  - 使用 Tauri 文件对话框、窗口管理、安全存储与自动更新能力
+  - 若团队最终确定不引入 Rust 构建链，备选 Electron；只保留一种桌面实现，不并行维护
+- Android / iOS：采用 **Capacitor**（成熟开源，复用 React Web 应用）
+  - Android 通过 Android SDK + Gradle 输出 AAB（上架）与 APK（测试）
+  - iOS 通过 macOS + Xcode 签名并输出 IPA/App Store 包
+  - 使用 Capacitor 插件处理文件系统、分享、安全存储、Deep Link 与扫码登录回跳
+- 发布保障：版本号与 changelog、代码签名、安装/升级/回滚验证、崩溃日志与最小系统版本矩阵
+
 ## 里程碑
 
 | 版本 | 内容 |
@@ -102,6 +133,7 @@
 | v0.2 | 登录体系与设置中心、主题前端化、新增 5 套书卷主题 |
 | v0.3 | 媒体存储（OSS/OBS/COS）、渲染内核 WASM 化、图片格式与体积策略 |
 | v0.4 | 自定义主题编辑器、主题市场、文档云同步与历史版本 |
+| v1.0 | Web 功能冻结后评估并接入 Tauri 2 / Capacitor，完成 PC、Android、iOS 签名与分发 |
 
 ## 约束与原则
 

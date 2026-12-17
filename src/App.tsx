@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { AuthStatus, ThemeInfo, ViewMode, WechatUser } from '../shared/types';
-import { api } from './lib/api';
-import { copyRichHtml } from './lib/clipboard';
-import { countStats } from './lib/text';
+import { workbenchApi } from './lib/workbenchApi';
+import { copyRichHtml } from './lib/previewClipboard';
+import { countStats } from './lib/markdownStatistics';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useMermaid } from './hooks/useMermaid';
 import { DocBar } from './components/DocBar';
@@ -71,14 +71,14 @@ export default function App() {
 
   const refreshAuth = useCallback(async () => {
     try {
-      setAuth(await api.authStatus());
+      setAuth(await workbenchApi.authStatus());
     } catch {
       // 开发环境首次启动或接口异常时保持未登录状态即可。
     }
   }, []);
 
   useEffect(() => {
-    api
+    workbenchApi
       .themes()
       .then(setThemes)
       .catch(() => notify('主题列表加载失败', 'error'));
@@ -113,7 +113,7 @@ export default function App() {
     let alive = true;
     setLoading(true);
 
-    api
+    workbenchApi
       .convert(
         {
           markdown: debouncedMarkdown,
@@ -164,7 +164,7 @@ export default function App() {
     async (kind: CopyKind) => {
       setCopying(kind);
       try {
-        const result = await api.convert({
+        const result = await workbenchApi.convert({
           markdown,
           theme: themeId,
           platform: 'wechat',
@@ -188,7 +188,7 @@ export default function App() {
 
   const logout = async () => {
     try {
-      await api.logout();
+      await workbenchApi.logout();
       await refreshAuth();
       notify('已退出登录', 'success');
     } catch (cause) {

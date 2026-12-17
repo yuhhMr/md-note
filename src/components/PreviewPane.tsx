@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import '@github/clipboard-copy-element/define';
 import codeCopySvg from '@primer/octicons/build/svg/copy-16.svg?raw';
 import codeCheckSvg from '@primer/octicons/build/svg/check-16.svg?raw';
-import { readCodeText } from '../lib/clipboard';
+import { readCodeText } from '../lib/previewClipboard';
 import type { ThemeInfo } from '../../shared/types';
 import {
   IconCheck,
