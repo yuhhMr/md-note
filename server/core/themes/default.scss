@@ -1,0 +1,485 @@
+@use 'base' as *;
+
+.publish-theme {
+  font-family: $font-family-base;
+  color: #333333;
+  background: #ffffff;
+  // 与其他主题保持一致的内边距，避免正文和标题贴住文章边缘。
+  padding: 24px 20px;
+  font-size: $font-size-base;
+  line-height: $line-height-base;
+  word-wrap: break-word;
+  word-break: normal;
+  max-width: 100%;
+  overflow-x: hidden;
+
+  // WeChat rich-text editor often strips gradient backgrounds from the root
+  // pasted container. Repeating the same grid on an inner table wrapper gives
+  // the background a second chance to survive copy-paste.
+  &.publish-theme-grid-fallback {
+    background: #ffffff;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: #1a1a1a;
+    font-weight: 600;
+    line-height: $line-height-heading;
+    margin-top: 24px;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-size: $font-size-h1;
+    color: #1a1a1a;
+    border-bottom: 2px solid #1a1a1a;
+    padding-bottom: 8px;
+  }
+
+  h2 {
+    font-size: $font-size-h2;
+  }
+
+  h3 {
+    font-size: $font-size-h3;
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: $font-size-h4;
+  }
+
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  li {
+    text-align: left;
+  }
+
+  p {
+    margin: 16px 0;
+  }
+
+  blockquote {
+    border-left: 4px solid #1a1a1a;
+    background: #f5f5f5;
+    padding: 12px 16px;
+    margin: 16px 0;
+    color: #555555;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  // Minimalist white card code block wrapper. The container styles are applied
+  // to this wrapper so they survive WeChat's class stripping as inline styles;
+  // the inner <pre> is reset to avoid double borders / backgrounds.
+  .publish-code-block {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    margin: 16px 0;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+
+    .code-header {
+      display: -webkit-box;
+      -webkit-box-align: center;
+      -webkit-box-pack: justify;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 16px;
+      box-sizing: border-box;
+      background: transparent;
+      border-bottom: none;
+      border-radius: 16px 16px 0 0;
+      line-height: 1;
+
+      .code-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        display: inline-block;
+
+        &.red {
+          background: #ff5f56;
+        }
+
+        &.yellow {
+          background: #ffbd2e;
+        }
+
+        &.green {
+          background: #27c93f;
+        }
+      }
+
+      .code-lang {
+        color: #8f959e;
+        font-size: 12px;
+        font-family: $font-family-mono;
+        line-height: 1;
+      }
+    }
+
+    pre {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+      margin: 0;
+      overflow-x: visible;
+      font-size: inherit;
+      line-height: inherit;
+      max-width: none;
+    }
+  }
+
+  // Standalone <pre> rules are kept for backwards compatibility.
+  pre {
+    background: #ffffff;
+    color: #24292f;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    padding: 0;
+    margin: 16px 0;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      padding: 10px 16px;
+      background: transparent;
+      border-bottom: none;
+      border-radius: 16px 16px 0 0;
+
+      .code-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        display: inline-block;
+
+        &.red {
+          background: #ff5f56;
+        }
+
+        &.yellow {
+          background: #ffbd2e;
+        }
+
+        &.green {
+          background: #27c93f;
+        }
+      }
+
+      .code-lang {
+        display: none;
+      }
+    }
+
+    code {
+      display: block;
+      padding: 16px 20px;
+      font-family: $font-family-mono;
+      background: transparent;
+      color: #24292f;
+      font-size: $font-size-small;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-radius: 0;
+
+      span {
+        font-family: $font-family-mono;
+      }
+
+      .hljs {
+        display: block;
+        color: #333333;
+        background: transparent;
+      }
+
+      .hljs-comment,
+      .hljs-quote {
+        color: #998833;
+        font-style: italic;
+      }
+
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-subst {
+        color: #333333;
+        font-weight: bold;
+      }
+
+      .hljs-number,
+      .hljs-literal,
+      .hljs-variable,
+      .hljs-template-variable,
+      .hljs-tag .hljs-attr {
+        color: #008080;
+      }
+
+      .hljs-string,
+      .hljs-doctag {
+        color: #dd1144;
+      }
+
+      .hljs-title,
+      .hljs-section,
+      .hljs-selector-id {
+        color: #990000;
+        font-weight: bold;
+      }
+
+      .hljs-type,
+      .hljs-class .hljs-title {
+        color: #445588;
+        font-weight: bold;
+      }
+
+      .hljs-tag,
+      .hljs-name,
+      .hljs-attribute {
+        color: #000080;
+        font-weight: normal;
+      }
+
+      .hljs-regexp,
+      .hljs-link {
+        color: #009926;
+      }
+
+      .hljs-symbol,
+      .hljs-bullet {
+        color: #990073;
+      }
+
+      .hljs-built_in,
+      .hljs-builtin-name {
+        color: #0086b3;
+      }
+
+      .hljs-meta {
+        color: #999999;
+        font-weight: bold;
+      }
+
+      .hljs-deletion {
+        background: #ffdddd;
+      }
+
+      .hljs-addition {
+        background: #ddffdd;
+      }
+    }
+  }
+
+  code {
+    color: #1a1a1a;
+    background: #f0f0f0;
+    font-family: $font-family-mono;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: $font-size-small;
+  }
+
+  a {
+    color: #1a1a1a;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  ul,
+  ol {
+    padding-left: 24px;
+    margin: 16px 0;
+
+    li {
+      margin: 8px 0;
+
+      >p {
+        margin: 0;
+      }
+    }
+  }
+
+  ul {
+    list-style-type: circle;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  table {
+    width: auto;
+    min-width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    table-layout: auto;
+    font-size: $font-size-small;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+    th {
+      background: #f0f0f0;
+      color: #1a1a1a;
+      font-weight: 700;
+      border-bottom: 2px solid #333333;
+    }
+
+    th,
+    td {
+      border: 1px solid #e0e0e0;
+      padding: 10px 12px;
+      text-align: left;
+      word-break: break-all;
+    }
+
+    tr:nth-child(even) {
+      background: #ffffff;
+    }
+  }
+
+  // The WeChat grid fallback wrapper is also a <table>, but it should never
+  // look like a data table or create its own horizontal scrollbar.
+  table.publish-grid-table {
+    display: table;
+    white-space: normal;
+    table-layout: auto;
+
+    >tbody>tr>td {
+      white-space: normal;
+      word-break: normal;
+      border: none;
+    }
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 16px auto;
+  }
+
+  hr {
+    border: none;
+    border-top: 1px solid #e0e0e0;
+    margin: 24px 0;
+  }
+
+  strong {
+    font-weight: 700;
+    color: #1a1a1a;
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  .katex {
+    font-size: 1em;
+    line-height: 1;
+    font-family: "KaTeX_Main", "Times New Roman", serif;
+    white-space: nowrap;
+    text-indent: 0;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+
+    svg {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  }
+
+  .katex-html {
+    display: inline-block;
+    vertical-align: middle;
+    max-width: 100%;
+  }
+
+  .katex-display {
+    display: block;
+    margin: 16px 0;
+
+    text-align: center;
+    max-width: 100%;
+
+    >.katex {
+      display: block;
+      text-align: center;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    >.katex>.katex-html {
+      display: block;
+      max-width: 100%;
+    }
+  }
+
+  // Inline equations inherit the surrounding line font-size. MathJax emits SVG
+  // width/height in `ex`, so the formula scales with the current text size.
+  .inline-equation {
+    display: inline-block;
+    max-width: 100%;
+    font-size: inherit;
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  // Standalone (block) equations use the base font-size as their default size.
+  // MathJax emits SVG width/height in `ex`, so the formula scales with this
+  // font-size and `max-width:100%` on the SVG keeps it inside the editor.
+  .block-equation {
+    display: block;
+    margin: 16px 0;
+    text-align: center;
+    font-size: $font-size-base;
+    max-width: 100%;
+
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  // Inside list items, block equations should be left-aligned and closer to
+  // the list marker so they do not look like detached centered blocks.
+  li .block-equation {
+    text-align: left;
+    margin: 4px 0;
+  }
+}

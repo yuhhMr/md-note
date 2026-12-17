@@ -1,0 +1,11 @@
+// 护眼绿：浅绿豆沙纸底，适合长时间阅读。
+@use 'paper' with (
+  $paper-bg: #e8f2e4,
+  $paper-text: #2f3a2c,
+  $paper-heading: #24301f,
+  $paper-secondary: #4f6149,
+  $accent: #4a7c59,
+  $accent-soft: #d8e8d2,
+  $rule: #c3d6b8,
+  $code-bg: #f0f6ea
+);

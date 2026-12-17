@@ -1,0 +1,11 @@
+// 水墨风：宣纸白 + 墨色，克制留白。
+@use 'paper' with (
+  $paper-bg: #f6f5f1,
+  $paper-text: #33373d,
+  $paper-heading: #1f232a,
+  $paper-secondary: #5b6068,
+  $accent: #2f3540,
+  $accent-soft: #e8e6df,
+  $rule: #d8d5cb,
+  $code-bg: #efeee8
+);

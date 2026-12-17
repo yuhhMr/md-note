@@ -1,0 +1,402 @@
+@use 'base' as *;
+
+// 学术书卷主题模板：米色纸底、宋体正文、三线表。
+// 新增同风格的学术主题时，复制 academic.scss 并覆盖这些变量即可。
+$paper-bg: #faf6ec !default;
+$paper-text: #37302a !default;
+$paper-heading: #2b241d !default;
+$paper-secondary: #5f5140 !default;
+$accent: #8c5a2b !default;
+$accent-soft: #f1e6d4 !default;
+$rule: #d9cbb2 !default;
+$code-bg: #f6efe1 !default;
+$code-text: #2f2a24 !default;
+
+$font-serif:
+  "Noto Serif SC",
+  "Source Han Serif SC",
+  "Songti SC",
+  "STSong",
+  "SimSun",
+  Georgia,
+  "Times New Roman",
+  serif !default;
+
+.publish-theme {
+  font-family: $font-serif;
+  color: $paper-text;
+  background: $paper-bg;
+  padding: 28px 22px;
+  font-size: $font-size-base;
+  line-height: 1.85;
+  word-wrap: break-word;
+  word-break: normal;
+  max-width: 100%;
+  overflow-x: hidden;
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: $paper-heading;
+    font-family: $font-serif;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+  }
+
+  h1 {
+    font-size: 22px;
+    text-align: center;
+    letter-spacing: 0.12em;
+    padding-bottom: 14px;
+    margin: 6px 0 30px;
+    border-bottom: 3px double $rule;
+  }
+
+  h2 {
+    font-size: 18px;
+    margin: 30px 0 14px;
+    padding-left: 10px;
+    border-left: 4px solid $accent;
+  }
+
+  h3 {
+    font-size: 16px;
+    color: $accent;
+    margin: 22px 0 10px;
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: 15px;
+    color: $paper-secondary;
+    margin: 18px 0 8px;
+  }
+
+  p {
+    margin: 14px 0;
+    text-align: justify;
+    letter-spacing: 0.01em;
+  }
+
+  blockquote {
+    margin: 18px 0;
+    padding: 12px 16px;
+    background: $accent-soft;
+    border-left: 3px solid $accent;
+    border-radius: 2px;
+    color: $paper-secondary;
+
+    .publish-blockquote-icon {
+      display: block;
+      margin-bottom: 8px;
+      line-height: 1;
+    }
+
+    p {
+      margin: 0;
+      text-align: left;
+    }
+  }
+
+  strong {
+    color: $paper-heading;
+    font-weight: 700;
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  a {
+    color: $accent;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(140, 90, 43, 0.45);
+  }
+
+  ul,
+  ol {
+    margin: 14px 0;
+    padding-left: 22px;
+
+    li {
+      margin: 6px 0;
+
+      > p {
+        margin: 0;
+      }
+    }
+  }
+
+  ul {
+    list-style-type: circle;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  hr {
+    border: none;
+    border-top: 1px solid $rule;
+    margin: 26px 0;
+  }
+
+  // 代码块：暖色纸底 + 细边框，mac 头部沿用通用结构。
+  .publish-code-block {
+    background: $code-bg;
+    border: 1px solid $rule;
+    border-radius: 6px;
+    box-shadow: none;
+    margin: 18px 0;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+    overflow: hidden;
+
+    .code-header {
+      display: -webkit-box;
+      -webkit-box-align: center;
+      -webkit-box-pack: justify;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 14px;
+      box-sizing: border-box;
+      background: transparent;
+      border-bottom: 1px solid $rule;
+      line-height: 1;
+
+      .code-lang {
+        color: #8a7a63;
+        font-size: 12px;
+        font-family: $font-family-mono;
+        line-height: 1;
+      }
+    }
+
+    pre {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+      margin: 0;
+      max-width: none;
+    }
+
+    code {
+      display: block;
+      padding: 16px 18px;
+      font-family: $font-family-mono;
+      background: transparent;
+      color: $code-text;
+      font-size: $font-size-small;
+      line-height: 1.7;
+      border-radius: 0;
+
+      span {
+        font-family: $font-family-mono;
+      }
+
+      .hljs-comment,
+      .hljs-quote {
+        color: #9a8a66;
+        font-style: italic;
+      }
+
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-subst {
+        color: #7a4a1e;
+        font-weight: bold;
+      }
+
+      .hljs-number,
+      .hljs-literal,
+      .hljs-variable,
+      .hljs-template-variable,
+      .hljs-tag .hljs-attr {
+        color: #1f6f5c;
+      }
+
+      .hljs-string,
+      .hljs-doctag {
+        color: #a33a3a;
+      }
+
+      .hljs-title,
+      .hljs-section,
+      .hljs-selector-id {
+        color: #8b5a00;
+        font-weight: bold;
+      }
+
+      .hljs-type,
+      .hljs-class .hljs-title {
+        color: #4a5578;
+        font-weight: bold;
+      }
+
+      .hljs-tag,
+      .hljs-name,
+      .hljs-attribute {
+        color: #3a4a7a;
+        font-weight: normal;
+      }
+
+      .hljs-regexp,
+      .hljs-link {
+        color: #3f7a2e;
+      }
+
+      .hljs-symbol,
+      .hljs-bullet {
+        color: #8a4a6a;
+      }
+
+      .hljs-built_in,
+      .hljs-builtin-name {
+        color: #1f6f8a;
+      }
+
+      .hljs-meta {
+        color: #8a7a63;
+        font-weight: bold;
+      }
+
+      .hljs-deletion {
+        background: #f6dede;
+      }
+
+      .hljs-addition {
+        background: #e4f0d8;
+      }
+    }
+  }
+
+  pre {
+    background: $code-bg;
+    color: $code-text;
+    border: 1px solid $rule;
+    border-radius: 6px;
+    padding: 0;
+    margin: 18px 0;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+
+    code {
+      display: block;
+      padding: 16px 18px;
+      font-family: $font-family-mono;
+      background: transparent;
+      color: $code-text;
+      font-size: $font-size-small;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  }
+
+  code {
+    color: #7a4a1e;
+    background: #efe4d0;
+    font-family: $font-family-mono;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: $font-size-small;
+  }
+
+  // 三线表：只保留顶线、表头线、底线。
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    border-top: 2px solid #5b4a36;
+    border-bottom: 2px solid #5b4a36;
+    margin: 20px 0;
+    font-size: $font-size-small;
+    table-layout: fixed;
+
+    th {
+      background: transparent;
+      color: $paper-heading;
+      font-weight: 700;
+      border-bottom: 1px solid #5b4a36;
+    }
+
+    th,
+    td {
+      border-left: none;
+      border-right: none;
+      border-top: none;
+      border-bottom: none;
+      padding: 9px 10px;
+      text-align: left;
+      word-break: break-all;
+    }
+
+    td svg,
+    th svg,
+    td img,
+    th img {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 18px auto;
+  }
+
+  .katex {
+    font-size: 1em;
+    line-height: 1;
+    font-family: "KaTeX_Main", "Times New Roman", serif;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+
+  .inline-equation {
+    display: inline-block;
+    max-width: 100%;
+    font-size: inherit;
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  .block-equation {
+    display: block;
+    margin: 18px 0;
+    text-align: center;
+    max-width: 100%;
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  li .block-equation {
+    text-align: left;
+    margin: 4px 0;
+  }
+}

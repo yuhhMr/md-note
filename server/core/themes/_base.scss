@@ -1,0 +1,31 @@
+// Shared typography variables used by all publish-md themes.
+// These values are chosen for comfortable Chinese and mixed-symbol reading:
+// a generous line-height, a system-CJK-first font stack, and a clear monospace
+// stack for code.
+
+$font-family-base:
+  "PingFang SC",
+  "Hiragino Sans GB",
+  "Microsoft YaHei",
+  "Helvetica Neue",
+  Arial,
+  sans-serif !default;
+
+$font-family-mono:
+  "SFMono-Regular",
+  Consolas,
+  "Liberation Mono",
+  Menlo,
+  "Courier New",
+  monospace !default;
+
+$font-size-base: 16px !default;
+$font-size-small: 14px !default;
+
+$font-size-h1: 24px !default;
+$font-size-h2: 20px !default;
+$font-size-h3: 18px !default;
+$font-size-h4: 16px !default;
+
+$line-height-base: 1.8 !default;
+$line-height-heading: 1.4 !default;

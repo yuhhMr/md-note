@@ -1,0 +1,11 @@
+// 学术书卷（默认色）。新增同风格主题时复制本文件并覆盖变量。
+@use 'paper' with (
+  $paper-bg: #faf6ec,
+  $paper-text: #37302a,
+  $paper-heading: #2b241d,
+  $paper-secondary: #5f5140,
+  $accent: #8c5a2b,
+  $accent-soft: #f1e6d4,
+  $rule: #d9cbb2,
+  $code-bg: #f6efe1
+);

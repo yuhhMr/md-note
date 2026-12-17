@@ -1,0 +1,6 @@
+@use 'accent' with (
+  $accent-color: #1abc9c,
+  $accent-light: #e6fffb,
+  $accent-border: #87e8de,
+  $grid-line-color: rgba(26, 188, 156, 0.08)
+);

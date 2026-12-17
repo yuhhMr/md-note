@@ -1,0 +1,512 @@
+@use 'base' as *;
+
+// Colored accent theme template. Override these variables in each variant file
+// via `@use 'accent' with (...)`.
+$accent-color: #096dd9 !default;
+$accent-light: #e6f4ff !default;
+$accent-border: #adc6ff !default;
+$grid-line-color: rgba(50, 0, 0, 0.08) !default;
+
+$text-color: #262626 !default;
+$heading-color: $text-color !default;
+$secondary-text: #434343 !default;
+$bg-color: #ffffff !default;
+$code-text: #24292f !default;
+$inline-code-text: $accent-color !default;
+$table-row-bg: rgba(248, 249, 250, 0.6) !default;
+$hr-color: #e0e0e0 !default;
+$strong-color: #000000 !default;
+
+.publish-theme {
+  font-family: $font-family-base;
+  color: $text-color;
+  background: $bg-color;
+  // Historical grid pattern that has rendered reliably in WeChat. The first
+  // gradient fades the left/right edges, the second fades top/bottom, and the
+  // last two draw the grid lines using the theme-specific grid color.
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 5%, rgba(255, 255, 255, 0) 95%, rgba(255, 255, 255, 1) 100%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 3%, rgba(255, 255, 255, 0) 97%, rgba(255, 255, 255, 1) 100%),
+    linear-gradient($grid-line-color 1px, transparent 1px),
+    linear-gradient(90deg, $grid-line-color 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 20px 20px, 20px 20px;
+  background-position: 0 0, 0 0, 0 0, 0 0;
+  padding: 24px;
+  font-size: $font-size-base;
+  line-height: $line-height-base;
+  word-wrap: break-word;
+  word-break: normal;
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: $heading-color;
+    font-weight: 600;
+    line-height: $line-height-heading;
+    margin-top: 24px;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-size: $font-size-h1;
+    color: $accent-color;
+    border-bottom: 2px solid $accent-color;
+    padding-bottom: 8px;
+  }
+
+  h2 {
+    font-size: $font-size-h2;
+    color: $accent-color;
+  }
+
+  h3 {
+    font-size: $font-size-h3;
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: $font-size-h4;
+  }
+
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  li {
+    text-align: left;
+  }
+
+  p {
+    margin: 16px 0;
+  }
+
+  blockquote {
+    border-left: 4px solid $accent-color;
+    background: $accent-light;
+    padding: 12px 16px;
+    margin: 16px 0;
+    color: $secondary-text;
+    border-radius: 8px;
+
+    > .publish-blockquote-icon {
+      display: block;
+      margin-bottom: 8px;
+      line-height: 1;
+    }
+
+    p {
+      margin: 0;
+    }
+  }
+
+  // Code block wrapper. The header sits outside the scrollable <pre> so it
+  // stays fixed while only the code body scrolls horizontally.
+  .publish-code-block {
+    background: transparent;
+    color: $code-text;
+    border: 1px solid $accent-border;
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    padding: 0;
+    margin: 16px 0;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+    overflow: hidden;
+
+    .code-header {
+      display: -webkit-box;
+      -webkit-box-align: center;
+      -webkit-box-pack: justify;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 16px;
+      box-sizing: border-box;
+      background: transparent;
+      border-bottom: 1px solid $accent-border;
+      border-radius: 16px 16px 0 0;
+      line-height: 1;
+
+      .code-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        display: inline-block;
+
+        &.red {
+          background: #ff5f56;
+        }
+
+        &.yellow {
+          background: #ffbd2e;
+        }
+
+        &.green {
+          background: #27c93f;
+        }
+      }
+
+      .code-lang {
+        color: #57606a;
+        font-size: 12px;
+        font-family: $font-family-mono;
+        line-height: 1;
+      }
+    }
+
+    pre {
+      background: transparent;
+      border: none;
+      border-radius: 0 0 16px 16px;
+      box-shadow: none;
+      padding: 0;
+      margin: 0;
+      max-width: none;
+    }
+
+    code {
+      display: block;
+      padding: 16px 20px;
+      font-family: $font-family-mono;
+      background: transparent;
+      color: $code-text;
+      font-size: $font-size-small;
+      line-height: 1.7;
+      border-radius: 0;
+
+      span {
+        font-family: $font-family-mono;
+      }
+
+      // highlight.js GitHub theme.
+      .hljs-comment,
+      .hljs-quote {
+        color: #998833;
+        font-style: italic;
+      }
+
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-subst {
+        color: #333333;
+        font-weight: bold;
+      }
+
+      .hljs-number,
+      .hljs-literal,
+      .hljs-variable,
+      .hljs-template-variable,
+      .hljs-tag .hljs-attr {
+        color: #008080;
+      }
+
+      .hljs-string,
+      .hljs-doctag {
+        color: #dd1144;
+      }
+
+      .hljs-title,
+      .hljs-section,
+      .hljs-selector-id {
+        color: #990000;
+        font-weight: bold;
+      }
+
+      .hljs-type,
+      .hljs-class .hljs-title {
+        color: #445588;
+        font-weight: bold;
+      }
+
+      .hljs-tag,
+      .hljs-name,
+      .hljs-attribute {
+        color: #000080;
+        font-weight: normal;
+      }
+
+      .hljs-regexp,
+      .hljs-link {
+        color: #009926;
+      }
+
+      .hljs-symbol,
+      .hljs-bullet {
+        color: #990073;
+      }
+
+      .hljs-built_in,
+      .hljs-builtin-name {
+        color: #0086b3;
+      }
+
+      .hljs-meta {
+        color: #999999;
+        font-weight: bold;
+      }
+
+      .hljs-deletion {
+        background: #ffdddd;
+      }
+
+      .hljs-addition {
+        background: #ddffdd;
+      }
+    }
+  }
+
+  // Standalone <pre> rules are kept for backwards compatibility.
+  pre {
+    background: transparent;
+    color: $code-text;
+    border: 1px solid $accent-border;
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    padding: 0;
+    margin: 16px 0;
+    overflow-x: visible;
+    white-space: normal;
+    font-size: $font-size-small;
+    line-height: 1.7;
+    max-width: 100%;
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding: 10px 16px;
+      background: transparent;
+      border-bottom: 1px solid $accent-border;
+      border-radius: 16px 16px 0 0;
+
+      .code-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        display: inline-block;
+
+        &.red {
+          background: #ff5f56;
+        }
+
+        &.yellow {
+          background: #ffbd2e;
+        }
+
+        &.green {
+          background: #27c93f;
+        }
+      }
+
+      .code-lang {
+        color: #57606a;
+        font-size: 12px;
+        font-family: $font-family-mono;
+        line-height: 1;
+      }
+    }
+
+    code {
+      display: block;
+      padding: 16px 20px;
+      font-family: $font-family-mono;
+      background: transparent;
+      color: $code-text;
+      font-size: $font-size-small;
+      line-height: 1.7;
+      white-space: pre;
+      word-break: normal;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: 0;
+
+      span {
+        font-family: $font-family-mono;
+      }
+    }
+  }
+
+  code {
+    color: $inline-code-text;
+    background: $accent-light;
+    font-family: $font-family-mono;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: $font-size-small;
+  }
+
+  a {
+    color: $accent-color;
+    text-decoration: none;
+  }
+
+  ul,
+  ol {
+    padding-left: 24px;
+    margin: 16px 0;
+
+    li {
+      margin: 8px 0;
+
+      > p {
+        margin: 0;
+      }
+    }
+  }
+
+  ul {
+    list-style-type: circle;
+  }
+
+  ol {
+    list-style-type: decimal;
+  }
+
+  // Tables use fixed layout with explicit column widths computed by the renderer.
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: $font-size-small;
+    table-layout: fixed;
+    word-break: normal;
+
+    th {
+      background: rgba($accent-light, 0.85);
+      font-weight: 600;
+    }
+
+    th,
+    td {
+      border: 1px solid $accent-border;
+      padding: 8px 12px;
+      text-align: left;
+      white-space: normal;
+      word-break: break-all;
+    }
+
+    tr:nth-child(even) {
+      background: $table-row-bg;
+    }
+
+    td svg,
+    th svg,
+    td img,
+    th img {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 16px auto;
+  }
+
+  hr {
+    border: none;
+    border-top: 1px solid $hr-color;
+    margin: 24px 0;
+  }
+
+  strong {
+    font-weight: 700;
+    color: $strong-color;
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  .katex {
+    font-size: 1em;
+    line-height: 1;
+    font-family: "KaTeX_Main", "Times New Roman", serif;
+    white-space: nowrap;
+    text-indent: 0;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+
+    svg {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  }
+
+  .katex-html {
+    display: inline-block;
+    vertical-align: middle;
+    max-width: 100%;
+  }
+
+  .katex-display {
+    display: block;
+    margin: 16px 0;
+    overflow-x: auto;
+    text-align: center;
+    max-width: 100%;
+
+    > .katex {
+      display: block;
+      text-align: center;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    > .katex > .katex-html {
+      display: block;
+      max-width: 100%;
+    }
+  }
+
+  .inline-equation {
+    display: inline-block;
+    max-width: 100%;
+    font-size: inherit;
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  .block-equation {
+    display: block;
+    margin: 16px 0;
+    text-align: center;
+    max-width: 100%;
+    overflow-x: auto;
+    line-height: 1;
+
+    svg {
+      max-width: 100%;
+      height: auto !important;
+      display: inline-block;
+    }
+  }
+
+  li .block-equation {
+    text-align: left;
+    margin: 4px 0;
+  }
+}

@@ -1,3 +1,13 @@
+# Node
+node_modules/
+dist/
+.env
+.env.local
+*.tsbuildinfo
+
+# 本地微信凭证与缓存（含密钥，请勿提交）
+.data/
+
 # Compiled class file
 *.class
 
