@@ -17,18 +17,22 @@ import { Toaster, type ToastItem } from './components/Toaster';
 import readme from '../README.md?raw';
 
 const STORAGE_KEYS = {
-  markdown: 'mdnote:markdown',
+  markdown: 'mdnote:markdown.v2',
   theme: 'mdnote:theme',
   mode: 'mdnote:mode',
   follow: 'mdnote:follow',
   view: 'mdnote:view'
 };
 
+/** 旧版本草稿键，用于一次性迁移用户自己写过的内容。 */
+const LEGACY_MARKDOWN_KEY = 'mdnote:markdown';
+
 /** 默认示例文档直接复用 README，不在代码里重复维护一份 Markdown。 */
 const DEFAULT_MARKDOWN = readme;
 
-/** 旧版本内置的示例文档，首次启动时用它判断本地草稿是否只是示例内容。 */
+/** 旧版本内置的示例文档特征，用于区分「示例文案」和「用户自己的草稿」。 */
 const LEGACY_SAMPLE_HEADING = '# 欢迎使用墨笺';
+const LEGACY_SAMPLE_HINTS = ['拖入 .md 文件即可导入', '未登录也可以排版与复制'];
 
 type DialogKind = 'login' | 'settings' | 'publish' | null;
 
@@ -294,14 +298,24 @@ function readStorage(key: string): string | null {
 }
 
 /**
- * 本地草稿优先，但旧版本内置的示例文案要换成 README，
- * 否则升级后看到的仍是历史示例内容。
+ * 本地草稿优先；旧键里的内容若是用户自己写的就迁移过来，
+ * 若只是旧版示例文案则直接换成 README。
  */
 function readInitialMarkdown(): string {
-  const stored = readStorage(STORAGE_KEYS.markdown);
-  if (!stored || !stored.trim()) return DEFAULT_MARKDOWN;
-  if (stored.trimStart().startsWith(LEGACY_SAMPLE_HEADING)) return DEFAULT_MARKDOWN;
-  return stored;
+  const current = readStorage(STORAGE_KEYS.markdown);
+  if (current && current.trim()) return current;
+
+  const legacy = readStorage(LEGACY_MARKDOWN_KEY);
+  if (legacy && legacy.trim() && !isLegacySample(legacy)) {
+    return legacy;
+  }
+
+  return DEFAULT_MARKDOWN;
+}
+
+function isLegacySample(markdown: string): boolean {
+  const text = markdown.trimStart();
+  return text.startsWith(LEGACY_SAMPLE_HEADING) || LEGACY_SAMPLE_HINTS.some((hint) => text.includes(hint));
 }
 
 function readViewMode(value: string | null): ViewMode {

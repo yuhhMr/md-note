@@ -18,7 +18,8 @@ async function loadMermaid(): Promise<MermaidApi> {
         startOnLoad: false,
         theme: 'neutral',
         securityLevel: 'strict',
-        // mermaid 13 起标签统一走 SVG 文本，不再需要关闭 htmlLabels。
+        // 关闭 HTML 标签，否则 SVG 转 PNG 时 foreignObject 里的文字会丢失。
+        htmlLabels: false,
         fontFamily: '"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif',
         flowchart: { useMaxWidth: true, curve: 'basis' },
         sequence: { useMaxWidth: true },
@@ -87,6 +88,10 @@ function prepareSvg(svg: string): PreparedSvg {
     throw new Error('mermaid 输出缺少有效尺寸');
   }
 
+  // mermaid 13 的配色来自文档级样式，单独序列化 SVG 时会退回默认黑色块。
+  // 渲染前把实际计算样式写回元素，保证转成图片后与浏览器中一致。
+  inlineComputedStyles(root, Math.ceil(width), Math.ceil(height));
+
   // mermaid 默认写 width="100%" / style="max-width:...px"，转图片时统一改成像素值。
   root.setAttribute('width', String(Math.ceil(width)));
   root.setAttribute('height', String(Math.ceil(height)));
@@ -97,6 +102,66 @@ function prepareSvg(svg: string): PreparedSvg {
     width: Math.ceil(width),
     height: Math.ceil(height)
   };
+}
+
+/** 需要内联的绘制属性，覆盖图形填充、描边与文字排版。 */
+const INLINE_STYLE_PROPS = [
+  'color',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-dasharray',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'letter-spacing',
+  'text-anchor',
+  'dominant-baseline',
+  'paint-order',
+  'shape-rendering'
+];
+
+/**
+ * 把计算样式写成内联样式：SVG 序列化后不再依赖页面上的主题 CSS。
+ * 采用离屏挂载的方式，确保 getComputedStyle 能解析到真实的颜色与字号。
+ */
+function inlineComputedStyles(root: Element, width: number, height: number): void {
+  if (!document.body) return;
+
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText =
+    `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;` +
+    'opacity:0;pointer-events:none;contain:strict;';
+  host.appendChild(root);
+
+  try {
+    document.body.appendChild(host);
+    const elements = [root, ...Array.from(root.querySelectorAll('*'))];
+
+    elements.forEach((element) => {
+      const computed = window.getComputedStyle(element);
+      let declarations = '';
+
+      INLINE_STYLE_PROPS.forEach((property) => {
+        const value = computed.getPropertyValue(property);
+        if (value) declarations += `${property}:${value};`;
+      });
+
+      if (declarations) {
+        element.setAttribute('style', `${element.getAttribute('style') ?? ''}${declarations}`);
+      }
+    });
+  } finally {
+    host.remove();
+  }
 }
 
 async function rasterize(svg: PreparedSvg, requestedScale: number): Promise<string> {

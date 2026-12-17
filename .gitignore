@@ -4,6 +4,8 @@ dist/
 .env
 .env.local
 *.tsbuildinfo
+# 依赖锁文件不纳入版本管理
+package-lock.json
 
 # 本地微信凭证与缓存（含密钥，请勿提交）
 .data/
