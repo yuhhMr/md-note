@@ -14,7 +14,11 @@ import { LoginDialog } from './components/LoginDialog';
 import { PreviewPane, type CopyKind } from './components/PreviewPane';
 import { PublishDialog } from './components/PublishDialog';
 import { ScrollRail } from './components/ScrollRail';
+import { SettingsDialog } from './components/SettingsDialog';
+import { Sidebar, type OutlineItem } from './components/Sidebar';
 import { Toaster, type ToastItem } from './components/Toaster';
+import { createDoc, loadDocs, saveDocs } from './lib/localDocs';
+import { useNoticeStore } from './stores/noticeStore';
 import readme from '../README.md?raw';
 
 const STORAGE_KEYS = {
@@ -22,7 +26,8 @@ const STORAGE_KEYS = {
   theme: 'mdnote:theme',
   mode: 'mdnote:mode',
   follow: 'mdnote:follow',
-  view: 'mdnote:view'
+  view: 'mdnote:view',
+  sidebar: 'mdnote:sidebar'
 };
 
 /** 旧版本草稿键，用于一次性迁移用户自己写过的内容。 */
@@ -54,12 +59,17 @@ export default function App() {
 
 function Workbench() {
   const navigate = useNavigate();
-  const [markdown, setMarkdown] = useState(readInitialMarkdown);
+  const [initialDocs] = useState(() => loadDocs(readInitialMarkdown()));
+  const initialDoc = initialDocs.docs.find((doc) => doc.id === initialDocs.activeId) ?? initialDocs.docs[0];
+  const [docs, setDocs] = useState(initialDocs.docs);
+  const [activeId, setActiveId] = useState(initialDocs.activeId);
+  const [sidebarOpen, setSidebarOpen] = useState(() => readStorage(STORAGE_KEYS.sidebar) !== '0');
+  const [markdown, setMarkdown] = useState(initialDoc.content);
   const [themeId, setThemeId] = useState(() => readStorage(STORAGE_KEYS.theme) ?? 'default');
   const [mode, setMode] = useState<'phone' | 'desktop'>(() =>
     readStorage(STORAGE_KEYS.mode) === 'desktop' ? 'desktop' : 'phone'
   );
-  const [filename, setFilename] = useState('');
+  const [filename, setFilename] = useState(initialDoc.name);
   const [follow, setFollow] = useState(() => readStorage(STORAGE_KEYS.follow) !== '0');
   const [view, setView] = useState<ViewMode>(() => readViewMode(readStorage(STORAGE_KEYS.view)));
 
@@ -68,7 +78,10 @@ function Workbench() {
   const refreshAuth = useAuthStore((state) => state.refreshAuth);
   const logoutAction = useAuthStore((state) => state.logout);
   const draft = useAuthStore((state) => state.draft);
+  const refreshNotices = useNoticeStore((state) => state.refresh);
+  const resetNotices = useNoticeStore((state) => state.reset);
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [html, setHtml] = useState('');
   const [loading, setLoading] = useState(false);
@@ -97,6 +110,12 @@ function Workbench() {
     void refreshAuth();
   }, [notify, refreshAuth]);
 
+  // 登录后拉取未读消息，退出后清空本地通知状态。
+  useEffect(() => {
+    if (user) void refreshNotices();
+    else resetNotices();
+  }, [user, refreshNotices, resetNotices]);
+
   // 本地草稿与偏好设置
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -106,12 +125,24 @@ function Workbench() {
         localStorage.setItem(STORAGE_KEYS.mode, mode);
         localStorage.setItem(STORAGE_KEYS.follow, follow ? '1' : '0');
         localStorage.setItem(STORAGE_KEYS.view, view);
+        localStorage.setItem(STORAGE_KEYS.sidebar, sidebarOpen ? '1' : '0');
       } catch {
         // 隐私模式下 localStorage 可能不可用，忽略即可。
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [markdown, themeId, mode, follow, view]);
+  }, [markdown, themeId, mode, follow, view, sidebarOpen]);
+
+  // 当前文档内容随编辑写入多文档存储
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = docs.map((doc) =>
+        doc.id === activeId ? { ...doc, name: filename, content: markdown, updatedAt: Date.now() } : doc
+      );
+      saveDocs({ docs: next, activeId });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [markdown, filename, activeId, docs]);
 
   // 预览渲染：mermaid 图片就绪后会重新触发
   useEffect(() => {
@@ -198,6 +229,73 @@ function Workbench() {
 
   const defaultTitle = useMemo(() => extractTitle(markdown), [markdown]);
 
+  const outline = useMemo<OutlineItem[]>(() => parseOutline(markdown), [markdown]);
+
+  const switchDoc = (id: string) => {
+    if (id === activeId) return;
+    const nextDocs = docs.map((doc) =>
+      doc.id === activeId ? { ...doc, name: filename, content: markdown, updatedAt: Date.now() } : doc
+    );
+    const target = nextDocs.find((doc) => doc.id === id);
+    if (!target) return;
+
+    setDocs(nextDocs);
+    setActiveId(id);
+    setMarkdown(target.content);
+    setFilename(target.name);
+    saveDocs({ docs: nextDocs, activeId: id });
+  };
+
+  const createLocalDoc = () => {
+    const doc = createDoc(`未命名 ${docs.length + 1}.md`, '');
+    const nextDocs = [
+      ...docs.map((item) =>
+        item.id === activeId ? { ...item, name: filename, content: markdown, updatedAt: Date.now() } : item
+      ),
+      doc
+    ];
+
+    setDocs(nextDocs);
+    setActiveId(doc.id);
+    setMarkdown('');
+    setFilename(doc.name);
+    saveDocs({ docs: nextDocs, activeId: doc.id });
+    notify('已新建文件', 'success');
+  };
+
+  const renameLocalDoc = (id: string, name: string) => {
+    const nextDocs = docs.map((doc) => (doc.id === id ? { ...doc, name } : doc));
+    setDocs(nextDocs);
+    if (id === activeId) setFilename(name);
+    saveDocs({ docs: nextDocs, activeId });
+  };
+
+  const deleteLocalDoc = (id: string) => {
+    if (docs.length <= 1) {
+      notify('至少保留一个文件', 'error');
+      return;
+    }
+
+    const nextDocs = docs.filter((doc) => doc.id !== id);
+    let nextActive = activeId;
+    if (id === activeId) {
+      nextActive = nextDocs[0].id;
+      setMarkdown(nextDocs[0].content);
+      setFilename(nextDocs[0].name);
+    }
+
+    setDocs(nextDocs);
+    setActiveId(nextActive);
+    saveDocs({ docs: nextDocs, activeId: nextActive });
+    notify('文件已删除', 'success');
+  };
+
+  const jumpToHeading = (index: number) => {
+    const screen = document.querySelector('.device-screen');
+    const headings = screen?.querySelectorAll('h1,h2,h3,h4,h5,h6');
+    headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const logout = async () => {
     try {
       await logoutAction();
@@ -224,44 +322,65 @@ function Workbench() {
         themeId={themeId}
         follow={follow}
         user={user}
+        sidebarOpen={sidebarOpen}
         onThemeChange={setThemeId}
         onToggleFollow={setFollow}
+        onToggleSidebar={() => setSidebarOpen((current) => !current)}
         onOpenLogin={() => {
           void navigate('/login');
         }}
+        onOpenSettings={() => setSettingsOpen(true)}
         onLogout={logout}
       />
 
-      <DocBar
-        filename={filename}
-        words={stats.words}
-        chars={stats.chars}
-        view={view}
-        onViewChange={setView}
-        onImportFile={importsFile}
-      />
-
-      <main className={`studio view-${view}`}>
-        {view !== 'preview' ? (
-          <EditorPane value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
-        ) : null}
-
-        {view !== 'focus' ? (
-          <PreviewPane
-            html={html}
-            theme={theme}
-            mode={mode}
-            loading={loading}
-            renderError={renderError}
-            mermaidPending={mermaid.pending}
-            mermaidErrors={Object.values(mermaid.errors)}
-            copying={copying}
-            onModeChange={setMode}
-            onCopy={handleCopy}
+      <div className="app-body">
+        {sidebarOpen ? (
+          <Sidebar
+            docs={docs}
+            activeId={activeId}
+            outline={outline}
+            onSelect={switchDoc}
+            onCreate={createLocalDoc}
+            onRename={renameLocalDoc}
+            onDelete={deleteLocalDoc}
+            onJump={jumpToHeading}
+            onClose={() => setSidebarOpen(false)}
           />
         ) : null}
-        <ScrollRail mode={view} device={mode} />
-      </main>
+
+        <div className="app-main">
+          <DocBar
+            filename={filename}
+            words={stats.words}
+            chars={stats.chars}
+            view={view}
+            onViewChange={setView}
+            onImportFile={importsFile}
+          />
+
+          <main className={`studio view-${view}`}>
+            {view !== 'preview' ? (
+              <EditorPane value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
+            ) : null}
+
+            {view !== 'focus' ? (
+              <PreviewPane
+                html={html}
+                theme={theme}
+                mode={mode}
+                loading={loading}
+                renderError={renderError}
+                mermaidPending={mermaid.pending}
+                mermaidErrors={Object.values(mermaid.errors)}
+                copying={copying}
+                onModeChange={setMode}
+                onCopy={handleCopy}
+              />
+            ) : null}
+            <ScrollRail mode={view} device={mode} />
+          </main>
+        </div>
+      </div>
 
       <Toaster items={toasts} />
 
@@ -276,6 +395,16 @@ function Workbench() {
           draft={draft}
           notify={notify}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+
+      {settingsOpen ? (
+        <SettingsDialog
+          view={view}
+          mode={mode}
+          onViewChange={setView}
+          onModeChange={setMode}
+          onClose={() => setSettingsOpen(false)}
         />
       ) : null}
     </div>
@@ -299,6 +428,31 @@ function readStorage(key: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** 解析 Markdown 标题（跳过代码块），用于侧边栏大纲。 */
+function parseOutline(markdown: string): OutlineItem[] {
+  const items: OutlineItem[] = [];
+  let inCode = false;
+
+  for (const line of markdown.split('\n')) {
+    if (/^\s*```/.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+
+    const match = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (!match) continue;
+
+    items.push({
+      level: match[1].length,
+      text: match[2].replace(/[*_`~]/g, '').trim(),
+      index: items.length
+    });
+  }
+
+  return items;
 }
 
 /**

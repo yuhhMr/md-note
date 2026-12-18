@@ -1,6 +1,8 @@
 import type { ThemeInfo } from '../../shared/types';
 import type { AccountUser } from '../stores/authStore';
-import { IconUser } from './icons';
+import { AccountMenu } from './AccountMenu';
+import { IconPanelLeft, IconUser } from './icons';
+import { NoticeMenu } from './NoticeMenu';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface HeaderProps {
@@ -8,9 +10,12 @@ interface HeaderProps {
   themeId: string;
   follow: boolean;
   user: AccountUser | null;
+  sidebarOpen: boolean;
   onThemeChange: (id: string) => void;
   onToggleFollow: (follow: boolean) => void;
+  onToggleSidebar: () => void;
   onOpenLogin: () => void;
+  onOpenSettings: () => void;
   onLogout: () => void;
 }
 
@@ -19,20 +24,32 @@ export function Header({
   themeId,
   follow,
   user,
+  sidebarOpen,
   onThemeChange,
   onToggleFollow,
+  onToggleSidebar,
   onOpenLogin,
+  onOpenSettings,
   onLogout
 }: HeaderProps) {
   return (
     <header className="app-bar">
+      <button
+        type="button"
+        className={`bar-icon-btn sidebar-toggle-btn${sidebarOpen ? ' is-active' : ''}`}
+        title={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
+        aria-pressed={sidebarOpen}
+        onClick={onToggleSidebar}
+      >
+        <IconPanelLeft width={16} height={16} />
+      </button>
+
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
           墨
         </span>
         <span className="brand-text">
           <strong>墨笺</strong>
-          <em>一篇成稿，随处发表</em>
         </span>
       </div>
 
@@ -49,16 +66,9 @@ export function Header({
       <div className="bar-spacer" />
 
       {user ? (
-        <div className="user-chip" title={`已登录：${user.nickname}`}>
-          {user.avatar ? (
-            <img src={user.avatar} alt="" />
-          ) : (
-            <span className="avatar-fallback">{user.nickname.slice(0, 1)}</span>
-          )}
-          <span className="user-name">{user.nickname}</span>
-          <button type="button" className="user-logout" onClick={onLogout}>
-            退出
-          </button>
+        <div className="account-area">
+          <NoticeMenu />
+          <AccountMenu user={user} onOpenSettings={onOpenSettings} onLogout={onLogout} />
         </div>
       ) : (
         <button type="button" className="btn btn-account" onClick={onOpenLogin} title="登录墨笺账号，解锁更多 API 能力">

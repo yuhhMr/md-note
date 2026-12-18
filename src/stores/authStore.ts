@@ -1,12 +1,18 @@
 import { create } from 'zustand';
 import type { WechatCapability, WechatUser } from '../../shared/types';
-import { platformAuthApi, type PlatformUser } from '../lib/platformAuthApi';
+import { platformAuthApi } from '../lib/platformAuthApi';
 import { clearPlatformToken, getPlatformToken, setPlatformToken } from '../lib/platformSession';
 import { workbenchApi } from '../lib/workbenchApi';
 
 export interface AccountUser {
+  userId?: number | null;
   nickname: string;
   avatar: string;
+  username?: string;
+  root?: boolean;
+  roleNames?: string[];
+  /** 登录来源：开放平台账号或微信扫码 */
+  source?: 'platform' | 'wechat';
 }
 
 interface AuthState {
@@ -15,7 +21,8 @@ interface AuthState {
   draft: WechatCapability;
   refreshAuth: () => Promise<void>;
   completeWechatLogin: (user: WechatUser) => void;
-  completePlatformLogin: (token: string) => Promise<PlatformUser>;
+  completePlatformLogin: (token: string) => Promise<AccountUser>;
+  updateUser: (patch: Partial<AccountUser>) => void;
   logout: () => Promise<void>;
 }
 
@@ -28,14 +35,19 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   refreshAuth: async () => {
     const status = await workbenchApi.authStatus().catch(() => null);
-    let user: AccountUser | null = status?.user ?? null;
+    let user: AccountUser | null = status?.user
+      ? { ...status.user, source: 'wechat' }
+      : null;
 
     if (getPlatformToken()) {
       try {
-        user = await platformAuthApi.getCurrentUser();
+        const platformUser = await platformAuthApi.getCurrentUser();
+        user = { ...platformUser, source: 'platform' };
       } catch {
         // 网络异常保留 Token；401 已由客户端清理，此时回退到微信会话状态。
-        if (!getPlatformToken()) user = status?.user ?? null;
+        if (!getPlatformToken()) {
+          user = status?.user ? { ...status.user, source: 'wechat' } : null;
+        }
       }
     }
 
@@ -48,14 +60,15 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   completeWechatLogin: (user) => {
     clearPlatformToken();
-    set({ user });
+    set({ user: { nickname: user.nickname, avatar: user.avatar, source: 'wechat' } });
   },
 
   completePlatformLogin: async (token) => {
     setPlatformToken(token);
     try {
-      const user = await platformAuthApi.getCurrentUser();
+      const platformUser = await platformAuthApi.getCurrentUser();
       await workbenchApi.logout().catch(() => undefined);
+      const user: AccountUser = { ...platformUser, source: 'platform' };
       set({ user });
       return user;
     } catch (cause) {
@@ -63,6 +76,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({ user: null });
       throw cause;
     }
+  },
+
+  updateUser: (patch) => {
+    set((state) => (state.user ? { user: { ...state.user, ...patch } } : state));
   },
 
   logout: async () => {

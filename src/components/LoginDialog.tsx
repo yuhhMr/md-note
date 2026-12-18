@@ -5,7 +5,8 @@ import { platformAuthApi, type CaptchaImage } from '../lib/platformAuthApi';
 import { workbenchApi } from '../lib/workbenchApi';
 import { useAuthStore, type AccountUser } from '../stores/authStore';
 import { Dialog } from './Dialog';
-import { IconCheck, IconHelp, IconRefresh, IconUser, IconWechat } from './icons';
+import { TextField } from './TextField';
+import { IconCheck, IconClose, IconHelp, IconLock, IconRefresh, IconShield, IconUser, IconWechat } from './icons';
 
 interface LoginDialogProps {
   onClose: () => void;
@@ -250,7 +251,7 @@ function WechatLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
               <i className="login-waiting-dot" />
               等待扫码
             </span>
-            <p>二维码 {ticket ? Math.round(ticket.expiresIn / 60) : 5} 分钟内有效，微信登录可使用更多接口能力</p>
+            <p>二维码 {ticket ? Math.round(ticket.expiresIn / 60) : 5} 分钟内有效，微信登录同样解锁更多能力</p>
           </>
         ) : status === 'confirming' ? (
           <>
@@ -284,6 +285,7 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
   const [submitting, setSubmitting] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [captchaError, setCaptchaError] = useState('');
+  const [errors, setErrors] = useState<LoginFormErrors>({});
 
   const refreshCaptcha = useCallback(async () => {
     setLoadingCaptcha(true);
@@ -303,14 +305,23 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
     void refreshCaptcha();
   }, [refreshCaptcha]);
 
+  const revalidate = (field: keyof LoginFormErrors) => {
+    const next = validateLoginForm({ username, password, captchaCode });
+    setErrors((current) => ({ ...current, [field]: next[field] }));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const nextErrors = validateLoginForm({ username, password, captchaCode });
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) return;
     if (!agreed) {
       setLoginError('请先阅读并同意用户服务协议与隐私政策。');
       return;
     }
-    if (!username.trim() || !password || !captchaCode.trim() || !captcha) {
-      setLoginError('请完整填写账号、密码和图形验证码。');
+    if (!captcha) {
+      setCaptchaError('验证码加载失败，点击图片重新获取');
       return;
     }
 
@@ -321,7 +332,7 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
         username: username.trim(),
         password,
         captchaCode: captchaCode.trim(),
-        captchaKey: captcha.uuid
+        captchaUuid: captcha.uuid
       });
       const user = await completePlatformLogin(token);
       onLoggedIn(user);
@@ -342,42 +353,75 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
 
   return (
     <div className="login-panel">
-      <p className="login-subtitle">使用开放平台账号登录，可使用更多接口能力</p>
+      <p className="login-subtitle">使用开放平台账号登录，解锁更多工作台能力</p>
 
-      <form className="password-login-form" onSubmit={submit}>
-        <label className="form-field">
-          <span className="form-label">账号</span>
-          <input
-            className="input"
-            value={username}
-            autoComplete="username"
-            placeholder="开放平台账号"
-            onChange={(event) => setUsername(event.target.value)}
-          />
-        </label>
+      <form className="password-login-form" onSubmit={submit} noValidate>
+        <TextField
+          label="账号"
+          value={username}
+          autoComplete="username"
+          placeholder="开放平台账号"
+          maxLength={32}
+          error={errors.username}
+          reserveErrorSpace
+          icon={<IconUser width={14} height={14} />}
+          onChange={(value) => {
+            setUsername(value);
+            setErrors((current) => ({ ...current, username: undefined }));
+          }}
+          onBlur={() => revalidate('username')}
+        />
 
-        <label className="form-field">
-          <span className="form-label">密码</span>
-          <input
-            className="input"
-            type="password"
-            value={password}
-            autoComplete="current-password"
-            placeholder="登录密码"
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <TextField
+          label="密码"
+          type="password"
+          value={password}
+          autoComplete="current-password"
+          placeholder="登录密码"
+          maxLength={32}
+          error={errors.password}
+          reserveErrorSpace
+          icon={<IconLock width={14} height={14} />}
+          onChange={(value) => {
+            setPassword(value);
+            setErrors((current) => ({ ...current, password: undefined }));
+          }}
+          onBlur={() => revalidate('password')}
+        />
 
         <label className="form-field">
           <span className="form-label">验证码</span>
           <span className="captcha-row">
-            <input
-              className="input"
-              value={captchaCode}
-              autoComplete="one-time-code"
-              placeholder="输入验证码"
-              onChange={(event) => setCaptchaCode(event.target.value)}
-            />
+            <span className={`text-field-control has-icon${captchaCode ? ' has-actions' : ''}`}>
+              <span className="text-field-icon">
+                <IconShield width={14} height={14} />
+              </span>
+              <input
+                className="input"
+                value={captchaCode}
+                autoComplete="one-time-code"
+                placeholder="输入验证码"
+                maxLength={4}
+                onChange={(event) => {
+                  setCaptchaCode(event.target.value);
+                  setErrors((current) => ({ ...current, captchaCode: undefined }));
+                }}
+                onBlur={() => revalidate('captchaCode')}
+              />
+              {captchaCode ? (
+                <span className="text-field-actions">
+                  <button
+                    type="button"
+                    className="text-field-action"
+                    aria-label="清空验证码"
+                    tabIndex={-1}
+                    onClick={() => setCaptchaCode('')}
+                  >
+                    <IconClose width={12} height={12} />
+                  </button>
+                </span>
+              ) : null}
+            </span>
             <button
               type="button"
               className="captcha-button"
@@ -388,6 +432,7 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
               {captchaSrc ? <img src={captchaSrc} alt="图形验证码" /> : <IconRefresh width={16} height={16} />}
             </button>
           </span>
+          <span className="text-field-error" aria-live="polite">{errors.captchaCode ?? ''}</span>
         </label>
 
         <div className="login-tips">
@@ -410,6 +455,26 @@ function PasswordLoginPanel({ agreed, onClose, onLoggedIn }: LoginPanelProps) {
       </form>
     </div>
   );
+}
+
+interface LoginFormErrors {
+  username?: string;
+  password?: string;
+  captchaCode?: string;
+}
+
+function validateLoginForm(values: {
+  username: string;
+  password: string;
+  captchaCode: string;
+}): LoginFormErrors {
+  const errors: LoginFormErrors = {};
+
+  if (!values.username.trim()) errors.username = '请输入账号';
+  if (!values.password) errors.password = '请输入密码';
+  if (!values.captchaCode.trim()) errors.captchaCode = '请输入验证码';
+
+  return errors;
 }
 
 function messageOf(cause: unknown): string {

@@ -12,6 +12,8 @@ export interface PlatformUser {
   username: string;
   nickname: string;
   avatar: string;
+  root: boolean;
+  roleNames: string[];
 }
 
 export interface CaptchaImage {
@@ -23,7 +25,7 @@ export interface PasswordLoginInput {
   username: string;
   password: string;
   captchaCode: string;
-  captchaKey: string;
+  captchaUuid: string;
 }
 
 interface LoginResponse {
@@ -35,6 +37,8 @@ interface PlatformUserResponse {
   username?: string;
   nickname?: string;
   avatar?: string;
+  root?: boolean;
+  roleNames?: Array<string | null>;
 }
 
 const platformHttp = new HttpClient(
@@ -54,20 +58,19 @@ export const platformAuthApi = {
     }),
 
   login: async (input: PasswordLoginInput): Promise<string> => {
-    const publicKey = await platformHttp.get<string>('/auth/public-key');
+    // 后端下发 X.509 Base64 公钥，JSEncrypt 需要 PEM 头尾。
+    const { publicKey } = await platformHttp.get<{ publicKey: string }>('/auth/public-key');
     const encryptor = new JSEncrypt();
-    encryptor.setPublicKey(
-      `-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----`
-    );
+    encryptor.setPublicKey(`-----BEGIN PUBLIC KEY-----\n${publicKey}\n-----END PUBLIC KEY-----`);
     const encryptedPassword = encryptor.encrypt(input.password);
     if (!encryptedPassword) throw new Error('密码加密失败，请刷新页面后重试。');
 
     const result = await platformHttp.post<LoginResponse>('/auth/login', {
       username: input.username,
-      encryptedPassword,
-      deviceId: getDeviceId(),
-      captchaKey: input.captchaKey,
+      password: encryptedPassword,
+      captchaUuid: input.captchaUuid,
       captchaCode: input.captchaCode,
+      deviceId: getDeviceId(),
       rememberMe: true
     });
     if (!result.token) throw new Error('开放平台未返回登录凭证，请稍后重试。');
@@ -80,7 +83,9 @@ export const platformAuthApi = {
       userId: result.userId ?? null,
       username: result.username ?? '',
       nickname: result.nickname || result.username || '墨笺用户',
-      avatar: result.avatar ?? ''
+      avatar: result.avatar ?? '',
+      root: result.root === true,
+      roleNames: (result.roleNames ?? []).filter((name): name is string => Boolean(name))
     };
   },
 
