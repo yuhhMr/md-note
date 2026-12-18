@@ -5,8 +5,8 @@
   "type": "module",
   "description": "墨笺：Markdown 排版工作台，多主题预览、Mermaid 转图、微信公众号草稿提交",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && npm run build:server",
+    "dev": "vite --mode dev",
+    "build": "vite build --mode prod && npm run build:server",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --splitting --outdir=dist/server --entry-names=[name] --chunk-names=chunks/[name]-[hash]",
     "prestart": "npm run build:server",
     "start": "node dist/server/index.js",
@@ -23,16 +23,19 @@
     "codemirror-markdown-commands": "^0.1.0",
     "gray-matter": "^4.0.3",
     "highlight.js": "^11.10.0",
+    "jsencrypt": "^3.5.4",
     "juice": "^12.2.8",
     "mathjax-full": "^3.2.2",
     "mermaid": "^12.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
     "remark-gfm": "^4.0.0",
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
     "sass": "^1.109.0",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",

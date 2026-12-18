@@ -13,7 +13,7 @@ export function createQrLoginUrl(origin: string): { url: string; state: string; 
   if (!config.openAppId || !config.openAppSecret) {
     throw new HttpError(
       400,
-      '尚未配置微信开放平台网站应用 AppID / AppSecret，无法使用扫码登录。请在「发布设置」中填写，或仅使用本地排版能力。'
+      '尚未配置微信开放平台网站应用 AppID / AppSecret，请在 .env.dev 或 .env.prod 中配置后重启服务。'
     );
   }
 
@@ -32,7 +32,6 @@ export function createQrLoginUrl(origin: string): { url: string; state: string; 
     state
   });
 
-  // self_redirect=true 让回调发生在内嵌 iframe 内，页面本身不跳走。
   const url = `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}&self_redirect=true#wechat_redirect`;
   return { url, state, expiresIn: STATE_TTL_MS / 1000 };
 }
@@ -106,10 +105,6 @@ async function fetchJson(url: string, action: string): Promise<Record<string, un
   return data as Record<string, unknown>;
 }
 
-/**
- * 回调页：把 code/state 通过 postMessage 交回父窗口（iframe 内扫码场景），
- * 同时兼容弹窗场景（window.opener）。
- */
 export function buildCallbackPage(params: { code?: string; state?: string; error?: string }): string {
   const payload = JSON.stringify({
     type: 'mdnote-wechat-login',

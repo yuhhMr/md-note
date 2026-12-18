@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { AuthStatus, ThemeInfo, ViewMode, WechatUser } from '../shared/types';
+import { Navigate, Outlet, Route, Routes, useNavigate, useOutletContext } from 'react-router-dom';
+import type { ThemeInfo, ViewMode } from '../shared/types';
 import { workbenchApi } from './lib/workbenchApi';
 import { copyRichHtml } from './lib/previewClipboard';
 import { countStats } from './lib/markdownStatistics';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useMermaid } from './hooks/useMermaid';
+import { useAuthStore, type AccountUser } from './stores/authStore';
 import { DocBar } from './components/DocBar';
 import { EditorPane } from './components/EditorPane';
 import { Header } from './components/Header';
 import { LoginDialog } from './components/LoginDialog';
 import { PreviewPane, type CopyKind } from './components/PreviewPane';
 import { PublishDialog } from './components/PublishDialog';
-import { SettingsDialog } from './components/SettingsDialog';
 import { ScrollRail } from './components/ScrollRail';
 import { Toaster, type ToastItem } from './components/Toaster';
 import readme from '../README.md?raw';
@@ -34,9 +35,25 @@ const DEFAULT_MARKDOWN = readme;
 const LEGACY_SAMPLE_HEADING = '# 欢迎使用墨笺';
 const LEGACY_SAMPLE_HINTS = ['拖入 .md 文件即可导入', '未登录也可以排版与复制'];
 
-type DialogKind = 'login' | 'settings' | 'publish' | null;
+type DialogKind = 'publish' | null;
+
+interface LoginOutletContext {
+  onLoggedIn: (user: AccountUser) => void;
+}
 
 export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Workbench />}>
+        <Route path="login" element={<LoginRoute />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function Workbench() {
+  const navigate = useNavigate();
   const [markdown, setMarkdown] = useState(readInitialMarkdown);
   const [themeId, setThemeId] = useState(() => readStorage(STORAGE_KEYS.theme) ?? 'default');
   const [mode, setMode] = useState<'phone' | 'desktop'>(() =>
@@ -47,7 +64,10 @@ export default function App() {
   const [view, setView] = useState<ViewMode>(() => readViewMode(readStorage(STORAGE_KEYS.view)));
 
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
-  const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const user = useAuthStore((state) => state.user);
+  const refreshAuth = useAuthStore((state) => state.refreshAuth);
+  const logoutAction = useAuthStore((state) => state.logout);
+  const draft = useAuthStore((state) => state.draft);
   const [dialog, setDialog] = useState<DialogKind>(null);
 
   const [html, setHtml] = useState('');
@@ -67,14 +87,6 @@ export default function App() {
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 2800);
-  }, []);
-
-  const refreshAuth = useCallback(async () => {
-    try {
-      setAuth(await workbenchApi.authStatus());
-    } catch {
-      // 开发环境首次启动或接口异常时保持未登录状态即可。
-    }
   }, []);
 
   useEffect(() => {
@@ -188,18 +200,16 @@ export default function App() {
 
   const logout = async () => {
     try {
-      await workbenchApi.logout();
-      await refreshAuth();
+      await logoutAction();
       notify('已退出登录', 'success');
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : String(cause), 'error');
     }
   };
 
-  const handleLoggedIn = (user: WechatUser) => {
-    setAuth((prev) => (prev ? { ...prev, user } : prev));
-    notify(`欢迎，${user.nickname}`, 'success');
-  };
+  const handleLoggedIn = useCallback((loggedInUser: AccountUser) => {
+    notify(`欢迎，${loggedInUser.nickname}`, 'success');
+  }, [notify]);
 
   // 界面跟随主题：文章主题的主色与明暗同步到工作台；关闭后回到默认纸感界面。
   const scheme = follow && theme?.scheme === 'dark' ? 'dark' : 'paper';
@@ -213,11 +223,12 @@ export default function App() {
         themes={themes}
         themeId={themeId}
         follow={follow}
-        auth={auth}
+        user={user}
         onThemeChange={setThemeId}
         onToggleFollow={setFollow}
-        onOpenSettings={() => setDialog('settings')}
-        onOpenLogin={() => setDialog('login')}
+        onOpenLogin={() => {
+          void navigate('/login');
+        }}
         onLogout={logout}
       />
 
@@ -254,24 +265,7 @@ export default function App() {
 
       <Toaster items={toasts} />
 
-      {dialog === 'login' ? (
-        <LoginDialog
-          auth={auth}
-          onClose={() => setDialog(null)}
-          onLoggedIn={handleLoggedIn}
-          onOpenSettings={() => setDialog('settings')}
-        />
-      ) : null}
-
-      {dialog === 'settings' ? (
-        <SettingsDialog
-          onClose={() => setDialog(null)}
-          onSaved={() => {
-            void refreshAuth();
-            notify('设置已保存', 'success');
-          }}
-        />
-      ) : null}
+      <Outlet context={{ onLoggedIn: handleLoggedIn }} />
 
       {dialog === 'publish' ? (
         <PublishDialog
@@ -279,14 +273,24 @@ export default function App() {
           themeId={themeId}
           mermaid={mermaid.images}
           defaultTitle={defaultTitle}
-          auth={auth}
+          draft={draft}
           notify={notify}
           onClose={() => setDialog(null)}
-          onOpenSettings={() => setDialog('settings')}
         />
       ) : null}
     </div>
   );
+}
+
+function LoginRoute() {
+  const navigate = useNavigate();
+  const { onLoggedIn } = useOutletContext<LoginOutletContext>();
+
+  const close = useCallback(() => {
+    void navigate('/', { replace: true });
+  }, [navigate]);
+
+  return <LoginDialog onClose={close} onLoggedIn={onLoggedIn} />;
 }
 
 function readStorage(key: string): string | null {

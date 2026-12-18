@@ -1,10 +1,7 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/**
- * 开发环境把 server/api 挂成 Vite 中间件。
- * 生产环境由 `npm run start`（server/index.ts）承担同样的 /api 前缀。
- */
+/** 开发环境由 Vite 中间件承载墨笺 Node API。 */
 function apiPlugin(): Plugin {
   return {
     name: 'md-note-api',
@@ -22,13 +19,26 @@ function apiPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), apiPlugin()],
-  server: {
-    port: 3100
-  },
-  build: {
-    outDir: 'dist',
-    chunkSizeWarningLimit: 1500
-  }
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const platformUrl = env.XW_PLATFORM_URL || 'http://localhost:8080';
+
+  return {
+    plugins: [react(), apiPlugin()],
+    server: {
+      host: env.HOST || '127.0.0.1',
+      port: Number(env.PORT || 3100),
+      proxy: {
+        '/xw-api': {
+          target: platformUrl,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/xw-api/, '')
+        }
+      }
+    },
+    build: {
+      outDir: 'dist',
+      chunkSizeWarningLimit: 1500
+    }
+  };
 });

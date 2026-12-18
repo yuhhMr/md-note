@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { handleApi, warmup } from './api/index';
+import { proxyPlatform } from './api/platformProxy';
 
 const PORT = Number(process.env.PORT ?? 3100);
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -24,6 +25,10 @@ const MIME_TYPES: Record<string, string> = {
 const server = createServer(async (req, res) => {
   if (req.url?.startsWith('/api/')) {
     await handleApi(req, res);
+    return;
+  }
+  if (req.url?.startsWith('/xw-api/')) {
+    proxyPlatform(req, res);
     return;
   }
   serveStatic(req.url ?? '/', res);

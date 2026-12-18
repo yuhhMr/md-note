@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AuthStatus, DraftItem, PublishResponse } from '../../shared/types';
+import type { DraftItem, PublishResponse, WechatCapability } from '../../shared/types';
 import { workbenchApi } from '../lib/workbenchApi';
 import { Dialog } from './Dialog';
 
@@ -8,10 +8,9 @@ interface PublishDialogProps {
   themeId: string;
   mermaid: Record<string, string>;
   defaultTitle: string;
-  auth: AuthStatus | null;
+  draft: WechatCapability;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
-  onOpenSettings: () => void;
 }
 
 type Tab = 'create' | 'drafts';
@@ -21,12 +20,11 @@ export function PublishDialog({
   themeId,
   mermaid,
   defaultTitle,
-  auth,
+  draft,
   notify,
-  onClose,
-  onOpenSettings
+  onClose
 }: PublishDialogProps) {
-  const configured = Boolean(auth?.draft.configured);
+  const configured = draft.configured;
   const [tab, setTab] = useState<Tab>('create');
   const [title, setTitle] = useState(defaultTitle.slice(0, 64));
   const [author, setAuthor] = useState('');
@@ -112,7 +110,7 @@ export function PublishDialog({
   return (
     <Dialog
       title="发布到公众号"
-      description="正文图片会自动上传到微信 CDN，mermaid 图表随正文一起提交。"
+      description="公众号使用独立凭证授权；登录墨笺账号不代表已获得公众号权限。"
       width={620}
       onClose={onClose}
       footer={
@@ -150,15 +148,13 @@ export function PublishDialog({
 
       {!configured ? (
         <div className="empty-config">
-          <p>还没有配置公众号 AppID / AppSecret，无法提交草稿。</p>
+          <p>服务端还没有配置公众号 AppID / AppSecret，暂时无法提交草稿。</p>
           <ul>
-            <li>在公众平台「开发 → 基本配置」获取 AppID 与 AppSecret</li>
-            <li>把当前服务器的公网 IP 加入 IP 白名单</li>
-            <li>也可以把凭证写进项目根目录的 .env</li>
+            <li>开发环境在 .env.dev 配置 WECHAT_MP_APP_ID 与 WECHAT_MP_APP_SECRET</li>
+            <li>生产环境使用 .env.prod 或部署平台的环境变量</li>
+            <li>把当前服务器的公网 IP 加入公众平台「开发 → 基本配置 → IP 白名单」</li>
+            <li>保存配置并重启服务后再试；无需重复登录墨笺账号</li>
           </ul>
-          <button type="button" className="btn btn-primary" onClick={onOpenSettings}>
-            去填写发布设置
-          </button>
         </div>
       ) : tab === 'create' ? (
         result ? (

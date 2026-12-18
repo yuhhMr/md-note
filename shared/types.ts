@@ -36,7 +36,6 @@ export interface ConvertResponse {
 export interface QrLoginTicket {
   url: string;
   state: string;
-  /** state 有效期（秒），用于登录组件的过期提示与刷新。 */
   expiresIn: number;
 }
 
@@ -57,23 +56,9 @@ export interface AuthStatus {
   user: WechatUser | null;
 }
 
-export interface SettingsView {
-  openAppId: string;
-  openAppSecret: string;
-  mpAppId: string;
-  mpAppSecret: string;
-  /** 扫码回调地址前缀，留空则使用当前站点 origin */
-  callbackBase: string;
-  /** 凭证来源：环境变量优先于页面保存 */
-  source: 'env' | 'file' | 'none';
-}
-
-export interface SettingsPayload {
-  openAppId?: string;
-  openAppSecret?: string;
-  mpAppId?: string;
-  mpAppSecret?: string;
-  callbackBase?: string;
+/** 墨笺 Node 服务提供的能力；账号密码认证由 xw-platform 独立负责。 */
+export interface WorkbenchCapabilities {
+  draft: WechatCapability;
 }
 
 export interface PublishRequest {

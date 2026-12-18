@@ -8,7 +8,7 @@
 - 服务端：Node（TypeScript），负责 Markdown → UAST → HTML、MathJax 公式、主题 SCSS 编译、公众号接口
 - 渲染：公式与 Mermaid 在构建 HTML 时内联 SVG，Mermaid 在浏览器端先转 PNG 再回传服务端
 - 主题：9 套内置主题，SCSS 模板 + 注册表，位于 `server/core/themes`
-- 登录：已接入微信开放平台扫码登录，使用 HttpOnly Cookie 会话；前端通过 Axios HTTP 客户端统一请求、拆包与错误处理
+- 登录：微信扫码登录使用独立 HttpOnly Cookie 会话；玄武平台提供账号注册与密码登录（验证码、RSA、Bearer Token）；React Router 管理 `/login`，Zustand 管理认证状态
 
 ## 一、登录体系与设置中心（v0.2）
 
@@ -16,26 +16,27 @@
 
 - 已落地
   - `src/lib/httpClient.ts`：Axios 实例、Cookie 凭证、可选 Bearer 令牌、`Result<T>` 拆包、滑动续期、未认证回调与写请求去重
-  - `LoginDialog.tsx`：TypeScript 扫码组件，覆盖协议确认、加载、等待、授权确认、失败与过期刷新；校验回调 origin 和一次性 state
+  - `LoginDialog.tsx`：微信扫码覆盖协议确认、加载、等待、授权确认、失败与过期刷新；玄武密码登录接入图形验证码、RSA 公钥加密与 Token 会话
+  - 注册入口统一跳玄武平台，墨笺不重复实现注册表单
   - 主题、视图、设备模式等个性化配置继续仅存 localStorage，不上传服务端，也不因登录或退出而清空
 - 登录方式
-  - 微信扫码登录（沿用现有能力，改为走后端会话）
-  - 手机号 + 短信验证码登录
-  - 账号密码登录（RSA 加密传输，见 `xw-platform` 的 `/auth/public-key`）
-  - 对接自建后台（xw-platform）的登录态，支持单点续期与退出
+  - 微信扫码登录：墨笺独立会话，不等同于公众号授权
+  - 玄武账号密码登录：用于后续云端文档和 API 能力
 - 接口契约（对齐 `AuthController`）
-  - `GET /api/auth/captcha`、`GET /api/auth/public-key`
-  - `POST /api/auth/login`、`POST /api/auth/login/phone`、`POST /api/auth/sms/send`
-  - `POST /api/auth/wx/qrcode`、`GET /api/auth/wx/qrcode/status`
-  - `GET /api/auth/info`、`POST /api/auth/logout`
+  - `GET /auth/captcha`、`GET /auth/public-key`
+  - `POST /auth/login`、`GET /auth/info`、`POST /auth/logout`
   - 统一返回 `Result<T>` 包装，错误码与 xw-platform 保持一致
+- 后续微信账号互通（尚未实施）
+  - 微信授权 Token 只在服务端交换，由玄武后端查询微信凭证是否已绑定账号
+  - 已注册则直接签发玄武会话；未注册则使用微信资料自动注册并绑定
+  - 不将微信 access_token 暴露给前端，也不把它与公众号凭证混用
 - 设置中心
   - 账号信息、登录方式绑定、退出登录
   - 存储设置：对象存储提供商、Bucket、地域、CDN 域名
   - 渲染设置：图片格式、尺寸上限、是否外链图片
   - 偏好设置：默认主题、默认视图、编辑器字体
 - 安全约束
-  - AppSecret、对象存储 AK/SK 只在服务端保存，前端永远拿不到
+  - AppSecret、对象存储 AK/SK 只从服务端环境变量读取，不提供浏览器配置或读取接口
   - 登录态使用 HttpOnly Cookie，配合 CSRF 校验
   - 所有写操作做归属校验，防止跨账号访问
 

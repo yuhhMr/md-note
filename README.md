@@ -15,7 +15,8 @@
 - **公式与图表**：行内/块级公式渲染为 SVG，Mermaid 流程图、时序图、类图、状态图、甘特图、饼图在浏览器端渲染为图片
 - **代码块**：highlight.js 高亮、横向滚动、GitHub 风格复制按钮（Octicons）
 - **一键复制**：通用 HTML 与公众号排版两种格式，后者保留横向滚动容器
-- **公众号能力**：微信扫码登录、正文图片上传、提交草稿
+- **登录方式**：微信开放平台扫码登录，或玄武平台账号密码登录（验证码 + RSA + Token）
+- **公众号能力**：使用独立公众号凭证上传正文图片、提交草稿，与登录状态解耦
 - **本地优先**：草稿与偏好自动保存在浏览器，未登录也能排版与复制
 
 ## 快速开始
@@ -40,20 +41,22 @@ npm run build   # 前端产物输出到 dist/，服务端产物输出到 dist/se
 npm start       # 以 Node 运行 dist/server/index.js
 ```
 
-`dist/` 可直接交给 nginx 托管静态资源，`/api` 前缀反向代理到 Node 服务即可。
+`dist/` 可直接交给 nginx 托管静态资源，`/api` 与 `/xw-api` 前缀反向代理到对应服务即可。
 
 ## 环境变量
 
-复制 `.env.example` 为 `.env` 后按需填写：
+开发环境读取 `.env.dev`，生产构建与运行读取 `.env.prod`；也可参考 `.env.example` 配置进程环境变量。
 
 | 变量 | 说明 |
 | --- | --- |
+| `XW_PLATFORM_URL` | 玄武平台后端地址，开发默认 `http://localhost:8080` |
+| `VITE_XW_PLATFORM_WEB_URL` | 玄武平台注册与账号管理入口 |
 | `WECHAT_OPEN_APP_ID` / `WECHAT_OPEN_APP_SECRET` | 微信开放平台网站应用，用于扫码登录 |
-| `WECHAT_CALLBACK_BASE` | 扫码回调域名前缀（需在开放平台登记） |
-| `WECHAT_MP_APP_ID` / `WECHAT_MP_APP_SECRET` | 公众号凭证，用于上传图片与提交草稿 |
+| `WECHAT_OPEN_CALLBACK_BASE` | 扫码回调基址，留空时自动使用当前访问地址拼接 `/api/auth/callback`；生产建议填写与开放平台授权回调域一致的域名 |
+| `WECHAT_MP_APP_ID` / `WECHAT_MP_APP_SECRET` | 公众号独立凭证，用于上传图片与提交草稿 |
 | `PORT` / `HOST` | 服务端口与监听地址，默认 `3100` / `127.0.0.1` |
 
-公众号相关密钥只在 Node 服务端使用，不会下发到浏览器。
+公众号密钥只在 Node 服务端使用，不会下发到浏览器，也不提供页面配置入口。
 
 ## 目录结构
 

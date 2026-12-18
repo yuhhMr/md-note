@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getWechatConfig, maskSecret, saveStoredConfig } from '../config';
+import { getWechatConfig } from '../config';
 import { THEMES } from '../core/themes';
 import { WechatError } from '../wechat/constants';
 import type {
@@ -7,8 +7,7 @@ import type {
   ConvertRequest,
   ConvertResponse,
   PublishRequest,
-  SettingsPayload,
-  SettingsView
+  WorkbenchCapabilities
 } from '../../shared/types';
 import { buildCallbackPage, consumeState, createQrLoginUrl, exchangeCodeForUser } from './auth';
 import { HttpError, readJson, requestOrigin, sendHtml, sendJson } from './http';
@@ -56,6 +55,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       return;
     }
 
+    if (method === 'GET' && url.pathname === '/api/capabilities') {
+      sendJson(res, 200, buildCapabilities());
+      return;
+    }
+
     if (method === 'GET' && url.pathname === '/api/auth/status') {
       sendJson(res, 200, buildAuthStatus(req));
       return;
@@ -81,9 +85,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
 
     if (method === 'POST' && url.pathname === '/api/auth/login') {
       const body = await readJson<{ code?: string; state?: string }>(req);
-      if (!body.code || !body.state) {
-        throw new HttpError(400, '缺少 code 或 state');
-      }
+      if (!body.code || !body.state) throw new HttpError(400, '缺少 code 或 state');
       consumeState(body.state);
       const user = await exchangeCodeForUser(body.code);
       createSession(res, user);
@@ -95,35 +97,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       clearSession(res);
       sendJson(res, 200, { ok: true });
       return;
-    }
-
-    if (url.pathname === '/api/settings') {
-      if (method === 'GET') {
-        sendJson(res, 200, buildSettingsView());
-        return;
-      }
-      if (method === 'POST') {
-        const body = await readJson<SettingsPayload>(req);
-        const patch: Record<string, string> = {};
-
-        const assign = (key: string, value: string | undefined, isSecret = false) => {
-          if (value === undefined) return;
-          const trimmed = value.trim();
-          // 掩码或空值视为“保持不变”，避免前端回填把真实密钥覆盖成星号。
-          if (isSecret && (!trimmed || trimmed.includes('*'))) return;
-          patch[key] = trimmed;
-        };
-
-        assign('openAppId', body.openAppId);
-        assign('openAppSecret', body.openAppSecret, true);
-        assign('mpAppId', body.mpAppId);
-        assign('mpAppSecret', body.mpAppSecret, true);
-        assign('callbackBase', body.callbackBase);
-
-        saveStoredConfig(patch);
-        sendJson(res, 200, buildSettingsView());
-        return;
-      }
     }
 
     if (method === 'POST' && url.pathname === '/api/wechat/draft') {
@@ -196,14 +169,12 @@ function buildAuthStatus(req: IncomingMessage): AuthStatus {
   };
 }
 
-function buildSettingsView(): SettingsView {
+function buildCapabilities(): WorkbenchCapabilities {
   const config = getWechatConfig();
   return {
-    openAppId: config.openAppId,
-    openAppSecret: maskSecret(config.openAppSecret),
-    mpAppId: config.mpAppId,
-    mpAppSecret: maskSecret(config.mpAppSecret),
-    callbackBase: config.callbackBase,
-    source: config.source
+    draft: {
+      configured: Boolean(config.mpAppId && config.mpAppSecret),
+      appId: config.mpAppId
+    }
   };
 }
