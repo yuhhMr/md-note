@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountUser } from '../stores/authStore';
+import { CloudSyncDialog } from './CloudSyncDialog';
 import { Dialog } from './Dialog';
-import { IconLock, IconLogout, IconSettings, IconUser } from './icons';
+import { IconCloud, IconLock, IconLogout, IconSettings, IconUser } from './icons';
 import { ProfileDialog } from './ProfileDialog';
 import { ResetPasswordDialog } from './ResetPasswordDialog';
 import { UserAvatar } from './UserAvatar';
@@ -16,6 +17,7 @@ interface AccountMenuProps {
 export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -89,6 +91,19 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
             偏好设置
           </button>
 
+          <button
+            type="button"
+            className="account-dropdown-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setCloudSyncOpen(true);
+            }}
+          >
+            <IconCloud width={14} height={14} />
+            云端同步
+          </button>
+
           <span className="account-dropdown-sep" aria-hidden="true" />
 
           <button
@@ -107,6 +122,8 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
       ) : null}
 
       {profileOpen ? <ProfileDialog user={user} onClose={() => setProfileOpen(false)} /> : null}
+
+      {cloudSyncOpen ? <CloudSyncDialog onClose={() => setCloudSyncOpen(false)} /> : null}
 
       {resetOpen && user.userId ? (
         <ResetPasswordDialog userId={user.userId} onClose={() => setResetOpen(false)} />
