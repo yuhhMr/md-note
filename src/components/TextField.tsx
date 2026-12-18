@@ -46,7 +46,7 @@ export function TextField({
       <span className={`form-label${labelHint ? ' has-help' : ''}`}>
         {label}
         {labelHint ? (
-          <span className="field-help" title={labelHint} tabIndex={0} aria-label={labelHint}>
+          <span className="field-help has-tooltip" data-tooltip={labelHint} tabIndex={0} aria-label={labelHint}>
             <IconHelp width={12} height={12} />
           </span>
         ) : null}

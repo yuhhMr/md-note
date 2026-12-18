@@ -20,7 +20,7 @@ export function SettingsDialog({ view, mode, onViewChange, onModeChange, onClose
     <Dialog
       title="偏好设置"
       titleIcon={<IconSettings width={17} height={17} />}
-      description="所有偏好仅保存在当前浏览器。"
+      description="偏好设置仅保存在当前浏览器"
       width={520}
       onClose={onClose}
     >

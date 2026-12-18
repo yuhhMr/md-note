@@ -45,8 +45,10 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
           )}
           <div className="dialog-actions">
             <span
-              className="cloud-test-slot"
-              title="预留用于检测地址、账号与密钥是否可用，后续将与文件管理器的同步流程联动。"
+              className="cloud-test-slot has-tooltip"
+              data-tooltip="连接检测能力将在后续版本开放"
+              tabIndex={0}
+              aria-label="连接检测能力将在后续版本开放"
             >
               <button type="button" className="btn btn-ghost" disabled>
                 测试连接
@@ -63,7 +65,7 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
         <section className="cloud-enable">
           <div className="cloud-enable-copy">
             <strong>启用云端同步</strong>
-            <span>供文件管理器同步文档使用</span>
+            <span>开启后，可在文件管理器中同步文档</span>
           </div>
           <button
             type="button"
@@ -81,8 +83,8 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
           <h3 className="cloud-section-title">
             同步协议
             <span
-              className="cloud-help"
-              title="WebDAV 支持坚果云、群晖及其他兼容 WebDAV 的 NAS 和网盘；S3、GitHub 将在后续版本开放。"
+              className="cloud-help has-tooltip"
+              data-tooltip="选择用于连接和同步云端文档的协议"
               tabIndex={0}
               aria-label="查看同步协议说明"
             >
@@ -98,10 +100,24 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
                   <button type="button" role="tab" aria-selected="true" className="is-active">
                     WebDAV
                   </button>
-                  <button type="button" role="tab" aria-selected="false" title="即将支持" disabled>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    className="has-tooltip"
+                    data-tooltip="即将支持"
+                    disabled
+                  >
                     S3
                   </button>
-                  <button type="button" role="tab" aria-selected="false" title="即将支持" disabled>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    className="has-tooltip"
+                    data-tooltip="即将支持"
+                    disabled
+                  >
                     GitHub
                   </button>
                 </div>
@@ -109,7 +125,7 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
                 <div className="cloud-form">
                   <TextField
                     label="地址"
-                    labelHint="填写 WebDAV 服务的完整访问地址，例如坚果云、群晖或其他 NAS 提供的 WebDAV 地址。"
+                    labelHint="支持坚果云、群晖及其他兼容 WebDAV 的 NAS"
                     value={cloud.url}
                     placeholder="https://dav.jianguoyun.com/dav/"
                     maxLength={200}
@@ -124,7 +140,7 @@ export function CloudSyncDialog({ onClose }: CloudSyncDialogProps) {
                   />
                   <TextField
                     label="密钥"
-                    labelHint="推荐使用服务端生成的应用专用密钥；部分服务也称为应用密码。"
+                    labelHint="推荐使用应用专用密钥，部分服务也称为应用密码"
                     type="password"
                     value={cloud.password}
                     placeholder="应用专用密钥"
