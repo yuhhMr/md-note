@@ -17,7 +17,21 @@ import { ScrollRail } from './components/ScrollRail';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar, type OutlineItem } from './components/Sidebar';
 import { Toaster, type ToastItem } from './components/Toaster';
-import { createDoc, loadDocs, saveDocs } from './lib/localDocs';
+import {
+  createDoc,
+  createFolder,
+  getDocPath,
+  getFolderTreeIds,
+  hasEntryNameConflict,
+  isFolderInSubtree,
+  loadDocs,
+  removeDoc,
+  saveDoc,
+  saveDocs,
+  validateEntryName,
+  type EntryKind,
+  type LocalDoc
+} from './lib/localDocs';
 import { useNoticeStore } from './stores/noticeStore';
 import readme from '../README.md?raw';
 
@@ -62,6 +76,7 @@ function Workbench() {
   const [initialDocs] = useState(() => loadDocs(readInitialMarkdown()));
   const initialDoc = initialDocs.docs.find((doc) => doc.id === initialDocs.activeId) ?? initialDocs.docs[0];
   const [docs, setDocs] = useState(initialDocs.docs);
+  const [folders, setFolders] = useState(initialDocs.folders);
   const [activeId, setActiveId] = useState(initialDocs.activeId);
   const [sidebarOpen, setSidebarOpen] = useState(() => readStorage(STORAGE_KEYS.sidebar) !== '0');
   const [markdown, setMarkdown] = useState(initialDoc.content);
@@ -133,16 +148,21 @@ function Workbench() {
     return () => window.clearTimeout(timer);
   }, [markdown, themeId, mode, follow, view, sidebarOpen]);
 
-  // 当前文档内容随编辑写入多文档存储
+  // 仅写入当前正文和轻量索引，避免文档增多后重复序列化所有内容。
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const next = docs.map((doc) =>
-        doc.id === activeId ? { ...doc, name: filename, content: markdown, updatedAt: Date.now() } : doc
-      );
-      saveDocs({ docs: next, activeId });
+      const current = docs.find((doc) => doc.id === activeId);
+      if (!current || (current.name === filename && current.content === markdown)) return;
+      const updated = { ...current, name: filename, content: markdown, updatedAt: Date.now() };
+      saveDoc(updated);
+      saveDocs({
+        docs: docs.map((doc) => (doc.id === activeId ? updated : doc)),
+        folders,
+        activeId
+      });
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [markdown, filename, activeId, docs]);
+  }, [markdown, filename, activeId, docs, folders]);
 
   // 预览渲染：mermaid 图片就绪后会重新触发
   useEffect(() => {
@@ -192,15 +212,31 @@ function Workbench() {
         notify('请选择 .md / .markdown 文件', 'error');
         return;
       }
+      const parentId = docs.find((doc) => doc.id === activeId)?.parentId ?? null;
+      if (hasEntryNameConflict(docs, folders, parentId, file.name)) {
+        notify('当前目录已存在同名文件或文件夹', 'error');
+        return;
+      }
+
       try {
-        setMarkdown(await file.text());
-        setFilename(file.name);
+        const content = await file.text();
+        const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+        const current = syncedDocs.find((doc) => doc.id === activeId);
+        if (current) saveDoc(current);
+        const doc = createDoc(file.name, content, parentId);
+        const nextDocs = [...syncedDocs, doc];
+        setDocs(nextDocs);
+        setActiveId(doc.id);
+        setMarkdown(content);
+        setFilename(doc.name);
+        saveDoc(doc);
+        saveDocs({ docs: nextDocs, folders, activeId: doc.id });
         notify(`已导入 ${file.name}`, 'success');
       } catch {
         notify('读取文件失败', 'error');
       }
     },
-    [notify]
+    [notify, docs, folders, activeId, filename, markdown]
   );
 
   const handleCopy = useCallback(
@@ -230,64 +266,152 @@ function Workbench() {
   const defaultTitle = useMemo(() => extractTitle(markdown), [markdown]);
 
   const outline = useMemo<OutlineItem[]>(() => parseOutline(markdown), [markdown]);
+  const activeFilePath = useMemo(() => {
+    const doc = docs.find((item) => item.id === activeId);
+    return doc ? getDocPath({ ...doc, name: filename }, folders) : filename;
+  }, [docs, folders, activeId, filename]);
 
   const switchDoc = (id: string) => {
     if (id === activeId) return;
-    const nextDocs = docs.map((doc) =>
-      doc.id === activeId ? { ...doc, name: filename, content: markdown, updatedAt: Date.now() } : doc
-    );
+    const nextDocs = syncCurrentDoc(docs, activeId, filename, markdown);
     const target = nextDocs.find((doc) => doc.id === id);
     if (!target) return;
 
+    const current = nextDocs.find((doc) => doc.id === activeId);
+    if (current) saveDoc(current);
     setDocs(nextDocs);
     setActiveId(id);
     setMarkdown(target.content);
     setFilename(target.name);
-    saveDocs({ docs: nextDocs, activeId: id });
+    saveDocs({ docs: nextDocs, folders, activeId: id });
   };
 
-  const createLocalDoc = () => {
-    const doc = createDoc(`未命名 ${docs.length + 1}.md`, '');
-    const nextDocs = [
-      ...docs.map((item) =>
-        item.id === activeId ? { ...item, name: filename, content: markdown, updatedAt: Date.now() } : item
-      ),
-      doc
-    ];
+  const createEntry = (kind: EntryKind, parentId: string | null, rawName: string): string | null => {
+    const name = rawName.trim();
+    const nameError = validateEntryName(name);
+    if (nameError) return nameError;
+    if (parentId && !folders.some((folder) => folder.id === parentId)) return '目标文件夹不存在';
+    if (hasEntryNameConflict(docs, folders, parentId, name)) return '同一目录已存在同名文件或文件夹';
 
+    const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+    const current = syncedDocs.find((doc) => doc.id === activeId);
+    if (current) saveDoc(current);
+
+    if (kind === 'folder') {
+      const folder = createFolder(name, parentId);
+      const nextFolders = [...folders, folder];
+      setDocs(syncedDocs);
+      setFolders(nextFolders);
+      saveDocs({ docs: syncedDocs, folders: nextFolders, activeId });
+      notify('已新建文件夹', 'success');
+      return null;
+    }
+
+    const doc = createDoc(name, '', parentId);
+    const nextDocs = [...syncedDocs, doc];
     setDocs(nextDocs);
     setActiveId(doc.id);
     setMarkdown('');
     setFilename(doc.name);
-    saveDocs({ docs: nextDocs, activeId: doc.id });
+    saveDoc(doc);
+    saveDocs({ docs: nextDocs, folders, activeId: doc.id });
     notify('已新建文件', 'success');
+    return null;
   };
 
-  const renameLocalDoc = (id: string, name: string) => {
-    const nextDocs = docs.map((doc) => (doc.id === id ? { ...doc, name } : doc));
-    setDocs(nextDocs);
-    if (id === activeId) setFilename(name);
-    saveDocs({ docs: nextDocs, activeId });
+  const renameEntry = (kind: EntryKind, id: string, rawName: string): string | null => {
+    const name = rawName.trim();
+    const nameError = validateEntryName(name);
+    if (nameError) return nameError;
+
+    const entry = kind === 'file'
+      ? docs.find((doc) => doc.id === id)
+      : folders.find((folder) => folder.id === id);
+    if (!entry) return '文件或文件夹不存在';
+    if (hasEntryNameConflict(docs, folders, entry.parentId, name, { kind, id })) {
+      return '同一目录已存在同名文件或文件夹';
+    }
+    if (entry.name === name) return null;
+
+    if (kind === 'file') {
+      const nextDocs = docs.map((doc) => (doc.id === id ? { ...doc, name, updatedAt: Date.now() } : doc));
+      setDocs(nextDocs);
+      if (id === activeId) setFilename(name);
+      saveDocs({ docs: nextDocs, folders, activeId });
+    } else {
+      const nextFolders = folders.map((folder) => (folder.id === id ? { ...folder, name } : folder));
+      setFolders(nextFolders);
+      saveDocs({ docs, folders: nextFolders, activeId });
+    }
+    return null;
   };
 
-  const deleteLocalDoc = (id: string) => {
-    if (docs.length <= 1) {
+  const deleteEntry = (kind: EntryKind, id: string): boolean => {
+    const removedFolderIds = kind === 'folder' ? getFolderTreeIds(folders, id) : new Set<string>();
+    if (kind === 'file' && !docs.some((doc) => doc.id === id)) return false;
+    if (kind === 'folder' && !folders.some((folder) => folder.id === id)) return false;
+
+    const removedDocIds = kind === 'file'
+      ? [id]
+      : docs.filter((doc) => doc.parentId && removedFolderIds.has(doc.parentId)).map((doc) => doc.id);
+    if (removedDocIds.length >= docs.length) {
       notify('至少保留一个文件', 'error');
-      return;
+      return false;
     }
 
-    const nextDocs = docs.filter((doc) => doc.id !== id);
+    const removedIdSet = new Set(removedDocIds);
+    const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+    const current = syncedDocs.find((doc) => doc.id === activeId);
+    if (current && !removedIdSet.has(activeId)) saveDoc(current);
+
+    const nextDocs = syncedDocs.filter((doc) => !removedIdSet.has(doc.id));
+    const nextFolders = kind === 'folder'
+      ? folders.filter((folder) => !removedFolderIds.has(folder.id))
+      : folders;
     let nextActive = activeId;
-    if (id === activeId) {
+    if (removedIdSet.has(activeId)) {
       nextActive = nextDocs[0].id;
       setMarkdown(nextDocs[0].content);
       setFilename(nextDocs[0].name);
     }
 
     setDocs(nextDocs);
+    setFolders(nextFolders);
     setActiveId(nextActive);
-    saveDocs({ docs: nextDocs, activeId: nextActive });
-    notify('文件已删除', 'success');
+    saveDocs({ docs: nextDocs, folders: nextFolders, activeId: nextActive });
+    removedDocIds.forEach(removeDoc);
+    notify(kind === 'file' ? '文件已删除' : '文件夹已删除', 'success');
+    return true;
+  };
+
+  const moveEntry = (kind: EntryKind, id: string, parentId: string | null) => {
+    const entry = kind === 'file'
+      ? docs.find((doc) => doc.id === id)
+      : folders.find((folder) => folder.id === id);
+    if (!entry || entry.parentId === parentId) return;
+    if (parentId && !folders.some((folder) => folder.id === parentId)) {
+      notify('目标文件夹不存在', 'error');
+      return;
+    }
+    if (kind === 'folder' && parentId && isFolderInSubtree(folders, parentId, id)) {
+      notify('不能移动到自身或其子文件夹', 'error');
+      return;
+    }
+    if (hasEntryNameConflict(docs, folders, parentId, entry.name, { kind, id })) {
+      notify('目标目录已存在同名文件或文件夹', 'error');
+      return;
+    }
+
+    if (kind === 'file') {
+      const nextDocs = docs.map((doc) => (doc.id === id ? { ...doc, parentId } : doc));
+      setDocs(nextDocs);
+      saveDocs({ docs: nextDocs, folders, activeId });
+    } else {
+      const nextFolders = folders.map((folder) => (folder.id === id ? { ...folder, parentId } : folder));
+      setFolders(nextFolders);
+      saveDocs({ docs, folders: nextFolders, activeId });
+    }
+    notify('已移动', 'success');
   };
 
   const jumpToHeading = (index: number) => {
@@ -335,12 +459,14 @@ function Workbench() {
         {sidebarOpen ? (
           <Sidebar
             docs={docs}
+            folders={folders}
             activeId={activeId}
             outline={outline}
             onSelect={switchDoc}
-            onCreate={createLocalDoc}
-            onRename={renameLocalDoc}
-            onDelete={deleteLocalDoc}
+            onCreate={createEntry}
+            onRename={renameEntry}
+            onDelete={deleteEntry}
+            onMove={moveEntry}
             onJump={jumpToHeading}
             onClose={() => setSidebarOpen(false)}
           />
@@ -349,6 +475,7 @@ function Workbench() {
         <div className="app-main">
           <DocBar
             filename={filename}
+            filePath={activeFilePath}
             words={stats.words}
             chars={stats.chars}
             view={view}
@@ -420,6 +547,13 @@ function LoginRoute() {
   }, [navigate]);
 
   return <LoginDialog onClose={close} onLoggedIn={onLoggedIn} />;
+}
+
+function syncCurrentDoc(docs: LocalDoc[], activeId: string, filename: string, markdown: string): LocalDoc[] {
+  return docs.map((doc) => {
+    if (doc.id !== activeId || (doc.name === filename && doc.content === markdown)) return doc;
+    return { ...doc, name: filename, content: markdown, updatedAt: Date.now() };
+  });
 }
 
 function readStorage(key: string): string | null {

@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import type { LocalDoc } from '../lib/localDocs';
-import { IconCheck, IconClose, IconDoc, IconPen, IconPlus, IconTrash } from './icons';
+import type { EntryKind, LocalDoc, LocalFolder } from '../lib/localDocs';
+import { FileExplorer } from './FileExplorer';
 
 export interface OutlineItem {
   level: number;
@@ -10,113 +9,45 @@ export interface OutlineItem {
 
 interface SidebarProps {
   docs: LocalDoc[];
+  folders: LocalFolder[];
   activeId: string;
   outline: OutlineItem[];
   onSelect: (id: string) => void;
-  onCreate: () => void;
-  onRename: (id: string, name: string) => void;
-  onDelete: (id: string) => void;
+  onCreate: (kind: EntryKind, parentId: string | null, name: string) => string | null;
+  onRename: (kind: EntryKind, id: string, name: string) => string | null;
+  onDelete: (kind: EntryKind, id: string) => boolean;
+  onMove: (kind: EntryKind, id: string, parentId: string | null) => void;
   onJump: (index: number) => void;
   onClose: () => void;
 }
 
-/** 左侧边栏：本地文件列表 + 当前文档大纲。 */
+/** 左侧边栏：树形文件管理 + 当前文档大纲。 */
 export function Sidebar({
   docs,
+  folders,
   activeId,
   outline,
   onSelect,
   onCreate,
   onRename,
   onDelete,
+  onMove,
   onJump,
   onClose
 }: SidebarProps) {
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState('');
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-
-  const startRename = (doc: LocalDoc) => {
-    setRenamingId(doc.id);
-    setDraftName(doc.name);
-    setConfirmId(null);
-  };
-
-  const commitRename = () => {
-    if (!renamingId) return;
-    const name = draftName.trim();
-    if (name) onRename(renamingId, name);
-    setRenamingId(null);
-  };
-
   return (
     <aside className="sidebar">
-      <div className="sidebar-head">
-        <span>文件管理器</span>
-        <div className="sidebar-head-actions">
-          <button type="button" className="sidebar-icon-btn" title="新建文件" onClick={onCreate}>
-            <IconPlus width={14} height={14} />
-          </button>
-          <button type="button" className="sidebar-icon-btn" title="收起侧边栏" onClick={onClose}>
-            <IconClose width={14} height={14} />
-          </button>
-        </div>
-      </div>
-
-      <ul className="file-list">
-        {docs.map((doc) => (
-          <li key={doc.id} className={doc.id === activeId ? 'is-active' : ''}>
-            {renamingId === doc.id ? (
-              <input
-                className="file-rename"
-                value={draftName}
-                autoFocus
-                onChange={(event) => setDraftName(event.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') commitRename();
-                  if (event.key === 'Escape') setRenamingId(null);
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                className="file-item"
-                title={doc.name}
-                onClick={() => onSelect(doc.id)}
-                onDoubleClick={() => startRename(doc)}
-              >
-                <IconDoc width={14} height={14} />
-                <span>{doc.name}</span>
-              </button>
-            )}
-
-            {renamingId !== doc.id ? (
-              <div className="file-actions">
-                <button type="button" title="重命名" onClick={() => startRename(doc)}>
-                  <IconPen width={12} height={12} />
-                </button>
-                <button
-                  type="button"
-                  className={confirmId === doc.id ? 'is-danger' : ''}
-                  title={confirmId === doc.id ? '再次点击确认删除' : '删除'}
-                  onClick={() => {
-                    if (confirmId === doc.id) {
-                      onDelete(doc.id);
-                      setConfirmId(null);
-                    } else {
-                      setConfirmId(doc.id);
-                      window.setTimeout(() => setConfirmId((current) => (current === doc.id ? null : current)), 2600);
-                    }
-                  }}
-                >
-                  {confirmId === doc.id ? <IconCheck width={12} height={12} /> : <IconTrash width={12} height={12} />}
-                </button>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      <FileExplorer
+        docs={docs}
+        folders={folders}
+        activeId={activeId}
+        onSelect={onSelect}
+        onCreate={onCreate}
+        onRename={onRename}
+        onDelete={onDelete}
+        onMove={onMove}
+        onClose={onClose}
+      />
 
       <div className="sidebar-head sidebar-head-outline">
         <span>大纲</span>

@@ -93,7 +93,8 @@ textarea {
 /* 墨夜联动：文章主题为深色时，整套工作台一起换肤；
    弹窗通过 portal 挂到 body，因此在遮罩上同步同一组变量。 */
 .app[data-scheme="dark"],
-.dialog-mask[data-scheme="dark"] {
+.dialog-mask[data-scheme="dark"],
+.file-context-layer[data-scheme="dark"] {
   --ink: #ece7dc;
   --ink-2: #c9c2b5;
   --muted: #8d867b;
@@ -1453,6 +1454,7 @@ textarea {
 
 .sidebar-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   height: 36px;
@@ -1492,50 +1494,107 @@ textarea {
   padding-top: 10px;
 }
 
-.file-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 6px;
-  overflow-y: auto;
-  max-height: 45%;
+.file-explorer {
+  display: flex;
+  flex: 1 1 58%;
+  flex-direction: column;
+  min-height: 150px;
+  overflow: hidden;
 }
 
-.file-list li {
+.file-tree-scroll {
   position: relative;
-  display: flex;
-  align-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 8px;
+  overflow: auto;
+  border: 1px solid transparent;
   border-radius: 7px;
 }
 
-.file-list li.is-active::before {
+.file-tree-scroll.is-drop-root {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-tree-entry {
+  position: relative;
+  border-radius: 6px;
+}
+
+.file-tree-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 29px;
+  padding-right: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.file-tree-entry:hover > .file-tree-row,
+.file-tree-entry.is-selected > .file-tree-row {
+  background: var(--paper);
+}
+
+.file-tree-entry.is-active > .file-tree-row {
+  background: var(--accent-soft);
+}
+
+.file-tree-entry.is-active > .file-tree-row::before {
   content: '';
   position: absolute;
   left: 0;
   top: 6px;
-  bottom: 6px;
   width: 2px;
+  height: 17px;
   border-radius: 2px;
   background: var(--accent);
 }
 
-.file-list li:hover {
-  background: var(--paper);
+.file-tree-row.is-drop-target {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
-.file-list li.is-active {
-  background: var(--accent-soft);
+.file-tree-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.file-tree-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+
+.file-tree-toggle.is-placeholder {
+  cursor: default;
 }
 
 .file-item {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 4px;
   border: none;
-  border-radius: 7px;
+  border-radius: 5px;
   background: transparent;
   color: var(--ink-2);
   font-size: 12px;
@@ -1543,14 +1602,21 @@ textarea {
   cursor: pointer;
 }
 
-.file-list li.is-active .file-item {
+.file-tree-entry.is-active .file-item {
   color: var(--accent-strong);
   font-weight: 600;
 }
 
-.file-item svg {
+.file-item svg,
+.file-tree-kind-icon {
   flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--muted);
+}
+
+.file-tree-kind-icon {
+  margin-left: 4px;
 }
 
 .file-item span {
@@ -1559,55 +1625,157 @@ textarea {
   white-space: nowrap;
 }
 
-.file-actions {
-  display: none;
-  align-items: center;
-  gap: 2px;
-  padding-right: 6px;
-}
-
-.file-list li:hover .file-actions {
-  display: flex;
-}
-
-.file-actions button {
+.file-tree-more {
   display: grid;
   place-items: center;
+  flex: none;
   width: 22px;
-  height: 20px;
+  height: 22px;
   padding: 0;
   border: none;
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
+  opacity: 0;
   cursor: pointer;
 }
 
-.file-actions button:hover {
+.file-tree-row:hover .file-tree-more,
+.file-tree-more:focus-visible {
+  opacity: 1;
+}
+
+.file-tree-more:hover {
   background: var(--card);
   color: var(--ink);
 }
 
-.file-actions button.is-danger {
-  color: var(--danger);
-  font-weight: 600;
+.file-tree-editor {
+  flex: 1;
+  min-width: 0;
 }
 
 .file-rename {
-  flex: 1;
+  display: block;
+  width: calc(100% - 8px);
   min-width: 0;
-  height: 26px;
+  height: 24px;
   margin: 2px 4px;
   padding: 0 6px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--card);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 12px;
   outline: none;
 }
 
+.file-rename.is-error {
+  border-color: var(--danger);
+}
+
+.file-tree-error {
+  display: block;
+  margin: 0 4px 4px;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.file-tree-create-child {
+  margin-top: 2px;
+}
+
+.file-tree-root-hint {
+  margin: 8px 2px 2px;
+  padding: 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.file-context-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+}
+
+.file-context-menu {
+  position: fixed;
+  width: 174px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow: 0 14px 36px rgba(34, 27, 20, 0.16);
+}
+
+.file-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-context-menu button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.file-context-menu button:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.file-context-menu button.is-danger,
+.file-context-menu button.is-danger svg {
+  color: var(--danger);
+}
+
+.file-context-divider {
+  height: 1px;
+  margin: 4px;
+  background: var(--line);
+}
+
+.file-delete-message p {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.file-delete-message span {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.btn.btn-danger {
+  min-width: 72px;
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn.btn-danger:hover {
+  opacity: 0.88;
+}
+
 .outline-list {
+  flex: 1;
+  min-height: 60px;
   list-style: none;
   margin: 0;
   padding: 0 6px 12px;

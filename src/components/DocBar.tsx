@@ -3,6 +3,7 @@ import { IconColumns, IconDoc, IconEye, IconPanelLeft, IconPen, IconUpload } fro
 
 interface DocBarProps {
   filename: string;
+  filePath: string;
   words: number;
   chars: number;
   view: ViewMode;
@@ -21,6 +22,7 @@ const VIEWS: Array<{ id: ViewMode; label: string; icon: typeof IconColumns }> = 
 /** 文档栏：侧栏开关、文件信息、导入与视图切换。 */
 export function DocBar({
   filename,
+  filePath,
   words,
   chars,
   view,
@@ -41,7 +43,7 @@ export function DocBar({
         >
           <IconPanelLeft width={15} height={15} />
         </button>
-        <span className="doc-file" title={filename || '未命名文档.md'}>
+        <span className="doc-file" title={filePath || '未命名文档.md'}>
           <IconDoc width={15} height={15} />
           <strong>{filename || '未命名文档.md'}</strong>
         </span>
