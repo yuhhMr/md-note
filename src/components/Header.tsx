@@ -40,7 +40,7 @@ export function Header({
         </span>
       </div>
 
-      <span className="bar-divider" aria-hidden="true" />
+      <span className="bar-divider brand-divider" aria-hidden="true" />
 
       <ThemeSwitcher
         themes={themes}

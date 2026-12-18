@@ -145,10 +145,11 @@ textarea {
 }
 
 .app-bar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0;
   height: var(--bar-height);
   padding: 0 14px;
   background: var(--bar-bg);
@@ -158,14 +159,24 @@ textarea {
   min-width: 0;
 }
 
+/* 品牌区宽度 = 文件管理器宽度，分隔线正好落在侧边栏右缘 */
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: none;
-  /* 与左侧文件管理器等宽，让顶栏分隔线对齐侧边栏右缘 */
-  width: calc(var(--sidebar-w) - 14px);
+  width: calc(var(--sidebar-w) - 18px);
   min-width: 0;
+}
+
+.brand-divider {
+  flex: none;
+  height: 24px;
+  margin: 0;
+}
+
+.app-bar .theme-switcher {
+  margin-left: 12px;
 }
 
 .brand-mark {
@@ -1501,26 +1512,29 @@ textarea {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink-2);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .doc-sidebar-btn:hover {
   background: var(--paper);
+  border-color: var(--line-strong);
   color: var(--ink);
 }
 
 .doc-sidebar-btn.is-active {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--line-strong);
 }
+
 .btn-account {
   height: 34px;
   gap: 7px;
@@ -2329,6 +2343,7 @@ pre:hover>.copy-code-btn,
   max-height: calc(100vh - 40px);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--card);
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   border-radius: 18px;
