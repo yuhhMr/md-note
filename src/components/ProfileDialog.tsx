@@ -3,6 +3,7 @@ import { platformUserApi, type PlatformProfile } from '../lib/platformUserApi';
 import { useAuthStore, type AccountUser } from '../stores/authStore';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { Dialog } from './Dialog';
+import { IconUser } from './icons';
 import { TextField } from './TextField';
 import { UserAvatar } from './UserAvatar';
 
@@ -98,6 +99,7 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
     <>
       <Dialog
         title="个人资料"
+        titleIcon={<IconUser width={17} height={17} />}
         width={440}
         onClose={onClose}
         footer={

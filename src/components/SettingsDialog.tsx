@@ -1,6 +1,7 @@
 import type { ViewMode } from '../../shared/types';
 import { useNoticeStore } from '../stores/noticeStore';
 import { Dialog } from './Dialog';
+import { IconSettings } from './icons';
 
 interface SettingsDialogProps {
   view: ViewMode;
@@ -16,7 +17,13 @@ export function SettingsDialog({ view, mode, onViewChange, onModeChange, onClose
   const setNoticeEnabled = useNoticeStore((state) => state.setEnabled);
 
   return (
-    <Dialog title="偏好设置" description="所有偏好仅保存在当前浏览器。" width={520} onClose={onClose}>
+    <Dialog
+      title="偏好设置"
+      titleIcon={<IconSettings width={17} height={17} />}
+      description="所有偏好仅保存在当前浏览器。"
+      width={520}
+      onClose={onClose}
+    >
       <section className="settings-section">
         <h3>界面</h3>
         <div className="settings-card">

@@ -65,6 +65,7 @@ export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProp
     return (
       <Dialog
         title="重置密码"
+        titleIcon={<IconLock width={17} height={17} />}
         width={400}
         onClose={onClose}
         footer={
@@ -81,6 +82,7 @@ export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProp
   return (
     <Dialog
       title="重置密码"
+      titleIcon={<IconLock width={17} height={17} />}
       description={PASSWORD_HINT}
       width={420}
       onClose={onClose}

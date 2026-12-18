@@ -4,6 +4,7 @@ import { IconClose } from './icons';
 
 interface DialogProps {
   title: string;
+  titleIcon?: ReactNode;
   description?: string;
   width?: number;
   /** 不渲染标题区，只在右上角保留关闭按钮，适合以内容为主视觉的弹窗。 */
@@ -13,7 +14,7 @@ interface DialogProps {
   footer?: ReactNode;
 }
 
-export function Dialog({ title, description, width = 460, bare = false, onClose, children, footer }: DialogProps) {
+export function Dialog({ title, titleIcon, description, width = 460, bare = false, onClose, children, footer }: DialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -43,7 +44,10 @@ export function Dialog({ title, description, width = 460, bare = false, onClose,
         ) : (
           <header className="dialog-header">
             <div>
-              <h2>{title}</h2>
+              <h2>
+                {titleIcon ? <span className="dialog-title-icon">{titleIcon}</span> : null}
+                {title}
+              </h2>
               {description ? <p>{description}</p> : null}
             </div>
             <button type="button" className="btn btn-icon btn-ghost" onClick={onClose} aria-label="关闭">

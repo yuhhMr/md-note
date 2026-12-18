@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { IconClose, IconEye, IconEyeOff } from './icons';
+import { IconClose, IconEye, IconEyeOff, IconHelp } from './icons';
 
 interface TextFieldProps {
   label: string;
+  labelHint?: string;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -23,6 +24,7 @@ interface TextFieldProps {
  */
 export function TextField({
   label,
+  labelHint,
   value,
   onChange,
   onBlur,
@@ -41,7 +43,14 @@ export function TextField({
 
   return (
     <label className={`text-field${error ? ' is-invalid' : ''}`}>
-      <span className="form-label">{label}</span>
+      <span className={`form-label${labelHint ? ' has-help' : ''}`}>
+        {label}
+        {labelHint ? (
+          <span className="field-help" title={labelHint} tabIndex={0} aria-label={labelHint}>
+            <IconHelp width={12} height={12} />
+          </span>
+        ) : null}
+      </span>
       <span
         className={`text-field-control${icon ? ' has-icon' : ''}${showActions ? ' has-actions' : ''}`}
       >
