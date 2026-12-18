@@ -52,7 +52,7 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
-        <span>文件</span>
+        <span>文件管理器</span>
         <div className="sidebar-head-actions">
           <button type="button" className="sidebar-icon-btn" title="新建文件" onClick={onCreate}>
             <IconPlus width={14} height={14} />

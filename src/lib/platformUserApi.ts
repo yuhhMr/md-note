@@ -51,6 +51,10 @@ export const platformUserApi = {
   changePassword: (userId: number, oldPassword: string, newPassword: string) =>
     userHttp.put<unknown>(`/system/user/${userId}/password`, { oldPassword, newPassword }),
 
+  /** 重置密码：PUT /system/user/{id}/password/reset，只需新密码。 */
+  resetPassword: (userId: number, newPassword: string) =>
+    userHttp.put<unknown>(`/system/user/${userId}/password/reset`, { newPassword }),
+
   /** 上传头像（FormData 交给浏览器设置 boundary），返回存储相对路径。 */
   uploadAvatar: async (file: File): Promise<string> => {
     const form = new FormData();

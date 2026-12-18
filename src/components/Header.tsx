@@ -36,6 +36,7 @@ export function Header({
         </span>
         <span className="brand-text">
           <strong>墨笺</strong>
+          <em>一篇成稿，随处发表</em>
         </span>
       </div>
 

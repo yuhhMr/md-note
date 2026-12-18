@@ -39,6 +39,7 @@
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
   --bar-height: 60px;
+  --sidebar-w: 220px;
 }
 
 * {
@@ -89,8 +90,10 @@ textarea {
   color: var(--ink);
 }
 
-/* 墨夜联动：文章主题为深色时，整套工作台一起换肤 */
-.app[data-scheme="dark"] {
+/* 墨夜联动：文章主题为深色时，整套工作台一起换肤；
+   弹窗通过 portal 挂到 body，因此在遮罩上同步同一组变量。 */
+.app[data-scheme="dark"],
+.dialog-mask[data-scheme="dark"] {
   --ink: #ece7dc;
   --ink-2: #c9c2b5;
   --muted: #8d867b;
@@ -106,7 +109,9 @@ textarea {
   --shadow-pane: 0 1px 0 rgba(0, 0, 0, 0.25), 0 24px 48px -32px rgba(0, 0, 0, 0.85);
   --shadow-device: 0 0 0 1px var(--line), 0 30px 60px -30px rgba(0, 0, 0, 0.85);
   --shadow-pop: 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+}
 
+.app[data-scheme="dark"] {
   background-color: var(--paper);
   background-image: radial-gradient(1000px 420px at 12% -10%, rgba(201, 162, 39, 0.08), transparent 60%);
 }
@@ -128,11 +133,14 @@ textarea {
 
 .app[data-scheme="dark"] .field input,
 .app[data-scheme="dark"] .field textarea,
-.app[data-scheme="dark"] .draft-list li {
+.app[data-scheme="dark"] .draft-list li,
+.dialog-mask[data-scheme="dark"] .field input,
+.dialog-mask[data-scheme="dark"] .field textarea {
   background: #15181b;
 }
 
-.app[data-scheme="dark"] .dialog-footer {
+.app[data-scheme="dark"] .dialog-footer,
+.dialog-mask[data-scheme="dark"] .dialog-footer {
   background: rgba(0, 0, 0, 0.2);
 }
 
@@ -154,6 +162,9 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: none;
+  /* 与左侧文件管理器等宽，让顶栏分隔线对齐侧边栏右缘 */
+  width: calc(var(--sidebar-w) - 14px);
   min-width: 0;
 }
 
@@ -1004,8 +1015,10 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 6px 0 18px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+  padding: 22px 16px 18px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--accent-soft), rgba(255, 255, 255, 0));
 }
 
 .profile-upload {
@@ -1045,8 +1058,7 @@ textarea {
 .profile-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 16px;
+  gap: 12px;
 }
 
 .profile-loading {
@@ -1286,7 +1298,7 @@ textarea {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 216px;
+  width: var(--sidebar-w);
   border-right: 1px solid var(--line);
   background: var(--bar-bg);
   backdrop-filter: blur(12px);
@@ -2318,9 +2330,9 @@ pre:hover>.copy-code-btn,
   display: flex;
   flex-direction: column;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  box-shadow: 0 40px 80px -40px rgba(27, 24, 21, 0.6);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px -24px rgba(27, 24, 21, 0.45);
   animation: dialog-in 160ms ease;
 }
 
@@ -2392,14 +2404,15 @@ pre:hover>.copy-code-btn,
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 20px 14px;
+  padding: 22px 24px 14px;
   border-bottom: 1px solid var(--line);
 }
 
 .dialog-header h2 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
   letter-spacing: 0.04em;
 }
 
@@ -2411,18 +2424,31 @@ pre:hover>.copy-code-btn,
 }
 
 .dialog-body {
-  padding: 16px 20px;
+  padding: 20px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .dialog-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 20px;
+  gap: 10px;
+  padding: 14px 24px;
   border-top: 1px solid var(--line);
-  background: rgba(243, 237, 227, 0.5);
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+.dialog-header .btn-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+.dialog-footer .btn-primary {
+  min-width: 96px;
+  height: 34px;
+  border-radius: 10px;
 }
 
 .dialog-actions {

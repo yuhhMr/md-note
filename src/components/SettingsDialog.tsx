@@ -46,7 +46,7 @@ export function SettingsDialog({ view, mode, onViewChange, onModeChange, onClose
   };
 
   return (
-    <Dialog title="设置" description="偏好保存在本机，不随账号同步。" width={460} onClose={onClose}>
+    <Dialog title="偏好设置" description="偏好保存在本机，不随账号同步。" width={460} onClose={onClose}>
       <section className="settings-section">
         <h3>界面</h3>
 

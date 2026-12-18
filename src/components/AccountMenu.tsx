@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountUser } from '../stores/authStore';
 import { Dialog } from './Dialog';
-import { IconLogout, IconSettings, IconUser } from './icons';
+import { IconLock, IconLogout, IconSettings, IconUser } from './icons';
 import { ProfileDialog } from './ProfileDialog';
+import { ResetPasswordDialog } from './ResetPasswordDialog';
 import { UserAvatar } from './UserAvatar';
 
 interface AccountMenuProps {
@@ -15,6 +16,7 @@ interface AccountMenuProps {
 export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -26,12 +28,6 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
     document.addEventListener('mousedown', onPointerDown);
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
-
-  const subtitle = user.source === 'wechat'
-    ? '微信登录'
-    : user.username
-      ? `账号 ${user.username}`
-      : '已登录';
 
   return (
     <div className="account-menu" ref={rootRef}>
@@ -50,7 +46,6 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
         <div className="account-dropdown" role="menu">
           <div className="account-dropdown-head">
             <strong>{user.nickname}</strong>
-            <span>{subtitle}</span>
           </div>
 
           <button
@@ -66,6 +61,21 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
             个人资料
           </button>
 
+          {user.userId ? (
+            <button
+              type="button"
+              className="account-dropdown-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setResetOpen(true);
+              }}
+            >
+              <IconLock width={14} height={14} />
+              重置密码
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="account-dropdown-item"
@@ -76,7 +86,7 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
             }}
           >
             <IconSettings width={14} height={14} />
-            设置
+            偏好设置
           </button>
 
           <span className="account-dropdown-sep" aria-hidden="true" />
@@ -97,6 +107,10 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
       ) : null}
 
       {profileOpen ? <ProfileDialog user={user} onClose={() => setProfileOpen(false)} /> : null}
+
+      {resetOpen && user.userId ? (
+        <ResetPasswordDialog userId={user.userId} onClose={() => setResetOpen(false)} />
+      ) : null}
 
       {logoutOpen ? (
         <Dialog

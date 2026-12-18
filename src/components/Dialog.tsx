@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconClose } from './icons';
 
 interface DialogProps {
@@ -21,8 +22,12 @@ export function Dialog({ title, description, width = 460, bare = false, onClose,
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
-    <div className="dialog-mask" role="presentation" onMouseDown={onClose}>
+  // 挂到 body，避免顶栏 backdrop-filter 等属性影响 fixed 遮罩的定位。
+  // 同时同步工作台的明暗主题，保证弹窗配色与应用一致。
+  const scheme = document.querySelector('.app')?.getAttribute('data-scheme') ?? 'light';
+
+  return createPortal(
+    <div className="dialog-mask" data-scheme={scheme} role="presentation" onMouseDown={onClose}>
       <section
         className={`dialog${bare ? ' is-bare' : ''}`}
         style={{ width }}
@@ -51,6 +56,7 @@ export function Dialog({ title, description, width = 460, bare = false, onClose,
 
         {footer ? <footer className="dialog-footer">{footer}</footer> : null}
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

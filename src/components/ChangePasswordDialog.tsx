@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { platformUserApi } from '../lib/platformUserApi';
 import { Dialog } from './Dialog';
+import { IconLock } from './icons';
 import { TextField } from './TextField';
 
 interface ChangePasswordDialogProps {
@@ -88,6 +89,7 @@ export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogPr
           type="password"
           value={oldPassword}
           autoComplete="current-password"
+          icon={<IconLock width={14} height={14} />}
           onChange={(value) => {
             setOldPassword(value);
             setError('');
@@ -99,6 +101,7 @@ export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogPr
           value={newPassword}
           autoComplete="new-password"
           maxLength={32}
+          icon={<IconLock width={14} height={14} />}
           onChange={(value) => {
             setNewPassword(value);
             setError('');
@@ -110,6 +113,7 @@ export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogPr
           value={confirmPassword}
           autoComplete="new-password"
           maxLength={32}
+          icon={<IconLock width={14} height={14} />}
           onChange={(value) => {
             setConfirmPassword(value);
             setError('');
