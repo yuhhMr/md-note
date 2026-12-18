@@ -1,12 +1,14 @@
 import type { ViewMode } from '../../shared/types';
-import { IconColumns, IconDoc, IconEye, IconPen, IconUpload } from './icons';
+import { IconColumns, IconDoc, IconEye, IconPanelLeft, IconPen, IconUpload } from './icons';
 
 interface DocBarProps {
   filename: string;
   words: number;
   chars: number;
   view: ViewMode;
+  sidebarOpen: boolean;
   onViewChange: (view: ViewMode) => void;
+  onToggleSidebar: () => void;
   onImportFile: (file: File) => void;
 }
 
@@ -16,11 +18,29 @@ const VIEWS: Array<{ id: ViewMode; label: string; icon: typeof IconColumns }> = 
   { id: 'preview', label: '预览视图', icon: IconEye }
 ];
 
-/** 文档栏：文件信息、导入与视图切换。 */
-export function DocBar({ filename, words, chars, view, onViewChange, onImportFile }: DocBarProps) {
+/** 文档栏：侧栏开关、文件信息、导入与视图切换。 */
+export function DocBar({
+  filename,
+  words,
+  chars,
+  view,
+  sidebarOpen,
+  onViewChange,
+  onToggleSidebar,
+  onImportFile
+}: DocBarProps) {
   return (
     <div className="doc-bar">
       <div className="doc-meta">
+        <button
+          type="button"
+          className={`doc-sidebar-btn${sidebarOpen ? ' is-active' : ''}`}
+          title={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
+          aria-pressed={sidebarOpen}
+          onClick={onToggleSidebar}
+        >
+          <IconPanelLeft width={15} height={15} />
+        </button>
         <span className="doc-file" title={filename || '未命名文档.md'}>
           <IconDoc width={15} height={15} />
           <strong>{filename || '未命名文档.md'}</strong>

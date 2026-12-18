@@ -1,7 +1,7 @@
 import type { ThemeInfo } from '../../shared/types';
 import type { AccountUser } from '../stores/authStore';
 import { AccountMenu } from './AccountMenu';
-import { IconPanelLeft, IconUser } from './icons';
+import { IconUser } from './icons';
 import { NoticeMenu } from './NoticeMenu';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
@@ -10,10 +10,8 @@ interface HeaderProps {
   themeId: string;
   follow: boolean;
   user: AccountUser | null;
-  sidebarOpen: boolean;
   onThemeChange: (id: string) => void;
   onToggleFollow: (follow: boolean) => void;
-  onToggleSidebar: () => void;
   onOpenLogin: () => void;
   onOpenSettings: () => void;
   onLogout: () => void;
@@ -24,26 +22,14 @@ export function Header({
   themeId,
   follow,
   user,
-  sidebarOpen,
   onThemeChange,
   onToggleFollow,
-  onToggleSidebar,
   onOpenLogin,
   onOpenSettings,
   onLogout
 }: HeaderProps) {
   return (
     <header className="app-bar">
-      <button
-        type="button"
-        className={`bar-icon-btn sidebar-toggle-btn${sidebarOpen ? ' is-active' : ''}`}
-        title={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
-        aria-pressed={sidebarOpen}
-        onClick={onToggleSidebar}
-      >
-        <IconPanelLeft width={16} height={16} />
-      </button>
-
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
           墨

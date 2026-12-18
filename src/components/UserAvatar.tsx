@@ -53,7 +53,12 @@ export function UserAvatar({ name, src, size = 28, className }: UserAvatarProps)
   return (
     <span
       className={`user-avatar is-letter${className ? ` ${className}` : ''}`}
-      style={{ ...style, color, borderColor: `${color}40`, fontSize: Math.round(size * 0.42) }}
+      style={{
+        ...style,
+        background: color,
+        color: '#fff',
+        fontSize: Math.round(size * 0.44)
+      }}
       aria-hidden="true"
     >
       {label}

@@ -322,10 +322,8 @@ function Workbench() {
         themeId={themeId}
         follow={follow}
         user={user}
-        sidebarOpen={sidebarOpen}
         onThemeChange={setThemeId}
         onToggleFollow={setFollow}
-        onToggleSidebar={() => setSidebarOpen((current) => !current)}
         onOpenLogin={() => {
           void navigate('/login');
         }}
@@ -354,7 +352,9 @@ function Workbench() {
             words={stats.words}
             chars={stats.chars}
             view={view}
+            sidebarOpen={sidebarOpen}
             onViewChange={setView}
+            onToggleSidebar={() => setSidebarOpen((current) => !current)}
             onImportFile={importsFile}
           />
 
