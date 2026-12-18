@@ -31,8 +31,10 @@ export function DocBar({
   onToggleSidebar,
   onImportFile
 }: DocBarProps) {
+  const hasDocument = Boolean(filename);
+
   return (
-    <div className="doc-bar">
+    <div className={`doc-bar${hasDocument ? '' : ' is-empty'}`}>
       <div className="doc-meta">
         <button
           type="button"
@@ -43,47 +45,55 @@ export function DocBar({
         >
           <IconPanelLeft width={15} height={15} />
         </button>
-        <span className="doc-file" title={filePath || '未命名文档.md'}>
+        <span className="doc-file" title={filePath || '未选择文件'}>
           <IconDoc width={15} height={15} />
-          <strong>{filename || '未命名文档.md'}</strong>
+          <strong>{filename || '未选择文件'}</strong>
         </span>
-        <span className="doc-stats">
-          {words} 字 · {chars} 字符
-        </span>
-        <label className="btn btn-quiet">
-          <IconUpload width={14} height={14} />
-          <span>导入</span>
-          <input
-            type="file"
-            accept=".md,.markdown,text/markdown,text/plain"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) onImportFile(file);
-              event.target.value = '';
-            }}
-          />
-        </label>
+        {hasDocument ? (
+          <>
+            <span className="doc-stats">
+              {words} 字 · {chars} 字符
+            </span>
+            <label className="btn btn-quiet">
+              <IconUpload width={14} height={14} />
+              <span>导入</span>
+              <input
+                type="file"
+                accept=".md,.markdown,.txt,text/markdown,text/plain"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) onImportFile(file);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+          </>
+        ) : null}
       </div>
 
-      <div className="view-tabs" role="tablist" aria-label="视图模式">
-        {VIEWS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={view === item.id}
-              className={`view-tab${view === item.id ? ' is-active' : ''}`}
-              onClick={() => onViewChange(item.id)}
-            >
-              <Icon width={15} height={15} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {hasDocument ? (
+        <div className="view-tabs" role="tablist" aria-label="视图模式">
+          {VIEWS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={view === item.id}
+                className={`view-tab${view === item.id ? ' is-active' : ''}`}
+                onClick={() => onViewChange(item.id)}
+              >
+                <Icon width={15} height={15} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <span />
+      )}
 
       <div className="doc-actions" />
     </div>

@@ -10,9 +10,10 @@ export interface OutlineItem {
 interface SidebarProps {
   docs: LocalDoc[];
   folders: LocalFolder[];
-  activeId: string;
+  activeId: string | null;
   outline: OutlineItem[];
   onSelect: (id: string) => void;
+  onClearSelection: () => void;
   onCreate: (kind: EntryKind, parentId: string | null, name: string) => string | null;
   onRename: (kind: EntryKind, id: string, name: string) => string | null;
   onDelete: (kind: EntryKind, id: string) => boolean;
@@ -28,6 +29,7 @@ export function Sidebar({
   activeId,
   outline,
   onSelect,
+  onClearSelection,
   onCreate,
   onRename,
   onDelete,
@@ -42,6 +44,7 @@ export function Sidebar({
         folders={folders}
         activeId={activeId}
         onSelect={onSelect}
+        onClearSelection={onClearSelection}
         onCreate={onCreate}
         onRename={onRename}
         onDelete={onDelete}

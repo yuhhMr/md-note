@@ -26,8 +26,9 @@ import {
 interface FileExplorerProps {
   docs: LocalDoc[];
   folders: LocalFolder[];
-  activeId: string;
+  activeId: string | null;
   onSelect: (id: string) => void;
+  onClearSelection: () => void;
   onCreate: (kind: EntryKind, parentId: string | null, name: string) => string | null;
   onRename: (kind: EntryKind, id: string, name: string) => string | null;
   onDelete: (kind: EntryKind, id: string) => boolean;
@@ -61,6 +62,7 @@ export function FileExplorer({
   folders,
   activeId,
   onSelect,
+  onClearSelection,
   onCreate,
   onRename,
   onDelete,
@@ -68,7 +70,9 @@ export function FileExplorer({
   onClose
 }: FileExplorerProps) {
   const [expanded, setExpanded] = useState<Set<string>>(readExpandedFolders);
-  const [selected, setSelected] = useState<{ kind: EntryKind; id: string } | null>({ kind: 'file', id: activeId });
+  const [selected, setSelected] = useState<{ kind: EntryKind; id: string } | null>(
+    activeId ? { kind: 'file', id: activeId } : null
+  );
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editorError, setEditorError] = useState('');
   const [dragNode, setDragNode] = useState<ExplorerNode | null>(null);
@@ -91,6 +95,10 @@ export function FileExplorer({
   }, [expanded]);
 
   useEffect(() => {
+    if (!activeId) {
+      setSelected(null);
+      return;
+    }
     setSelected({ kind: 'file', id: activeId });
     const activeDoc = docs.find((doc) => doc.id === activeId);
     if (!activeDoc) return;
@@ -302,7 +310,10 @@ export function FileExplorer({
       <div
         className={`file-tree-scroll${dropTarget === ROOT_DROP_ID ? ' is-drop-root' : ''}`}
         onClick={(event) => {
-          if (!(event.target as HTMLElement).closest('.file-tree-row')) setSelected(null);
+          if (!(event.target as HTMLElement).closest('.file-tree-row')) {
+            setSelected(null);
+            onClearSelection();
+          }
         }}
         onContextMenu={(event) => openContextMenu(event, null)}
         onDragOver={(event) => {

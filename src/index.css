@@ -264,6 +264,14 @@ textarea {
   color: var(--muted);
 }
 
+.doc-bar.is-empty .doc-file {
+  color: var(--muted);
+}
+
+.doc-bar.is-empty .doc-file strong {
+  font-weight: 500;
+}
+
 .doc-file strong {
   max-width: 240px;
   overflow: hidden;
@@ -1883,6 +1891,197 @@ textarea {
 .studio.view-focus,
 .studio.view-preview {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.studio.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.empty-workspace {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background-color: color-mix(in srgb, var(--card) 88%, var(--paper));
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--muted) 24%, transparent) 1px, transparent 1px),
+    radial-gradient(circle at 50% 42%, var(--accent-soft), transparent 42%);
+  background-size: 16px 16px, 100% 100%;
+  box-shadow: var(--shadow-pane);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.empty-workspace::before,
+.empty-workspace::after {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.empty-workspace::before {
+  top: -160px;
+  right: -70px;
+}
+
+.empty-workspace::after {
+  bottom: -190px;
+  left: -80px;
+  width: 320px;
+  height: 320px;
+}
+
+.empty-workspace.is-dragging {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.empty-workspace-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  padding: 44px 24px;
+  text-align: center;
+}
+
+.empty-workspace-mark {
+  position: relative;
+  width: 124px;
+  height: 116px;
+  margin-bottom: 24px;
+}
+
+.empty-sheet {
+  position: absolute;
+  left: 24px;
+  top: 8px;
+  width: 76px;
+  height: 96px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 30px -22px rgba(46, 35, 24, 0.65);
+}
+
+.empty-sheet-back {
+  background: var(--paper-deep);
+  transform: translate(-13px, 5px) rotate(-12deg);
+}
+
+.empty-sheet-middle {
+  background: var(--paper);
+  transform: translate(13px, 4px) rotate(9deg);
+}
+
+.empty-sheet-front {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding-top: 17px;
+  background: var(--card);
+}
+
+.empty-sheet-front svg {
+  margin-bottom: 12px;
+  color: var(--accent);
+  stroke-width: 1.4;
+}
+
+.empty-sheet-line {
+  display: block;
+  width: 30px;
+  height: 2px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.empty-sheet-line.is-long {
+  width: 38px;
+  background: var(--line-strong);
+}
+
+.empty-sheet-line.is-short {
+  width: 20px;
+}
+
+.empty-ink-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  width: 15px;
+  height: 15px;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.empty-workspace-eyebrow {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.empty-workspace h1 {
+  margin: 10px 0 8px;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.empty-workspace p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.empty-workspace-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.empty-workspace-actions .btn {
+  min-width: 116px;
+  height: 38px;
+  border-radius: 10px;
+}
+
+.empty-workspace-hints {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.empty-hint-divider {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line-strong);
 }
 
 .pane {

@@ -17,7 +17,7 @@ export interface LocalFolder {
 export interface DocsState {
   docs: LocalDoc[];
   folders: LocalFolder[];
-  activeId: string;
+  activeId: string | null;
 }
 
 interface StoredDoc extends Omit<LocalDoc, 'content'> {
@@ -35,16 +35,21 @@ const DOC_CONTENT_PREFIX = 'mdnote:docs.v2.content:';
 /** 索引只保存结构，正文按文档独立存储，避免每次编辑都序列化全部文件。 */
 export function loadDocs(seedContent: string): DocsState {
   const stored = readStoredDocs();
-  if (stored) return stored;
+  if (stored) {
+    const migrated = renameDefaultDoc(stored, seedContent);
+    if (migrated !== stored) saveDocs(migrated);
+    return migrated;
+  }
 
   const legacy = readLegacyDocs();
   if (legacy) {
-    saveDocs(legacy);
-    legacy.docs.forEach(saveDoc);
-    return legacy;
+    const migrated = renameDefaultDoc(legacy, seedContent);
+    saveDocs(migrated);
+    migrated.docs.forEach(saveDoc);
+    return migrated;
   }
 
-  const doc = createDoc('未命名.md', seedContent);
+  const doc = createDoc('README.md', seedContent);
   return { docs: [doc], folders: [], activeId: doc.id };
 }
 
@@ -194,13 +199,24 @@ export function getDocPath(doc: LocalDoc, folders: LocalFolder[]): string {
   return names.join(' / ');
 }
 
+function renameDefaultDoc(state: DocsState, seedContent: string): DocsState {
+  const doc = state.docs.find((item) => item.name === '未命名.md' && item.content === seedContent);
+  if (!doc || hasEntryNameConflict(state.docs, state.folders, doc.parentId, 'README.md', { kind: 'file', id: doc.id })) {
+    return state;
+  }
+  return {
+    ...state,
+    docs: state.docs.map((item) => (item.id === doc.id ? { ...item, name: 'README.md' } : item))
+  };
+}
+
 function readStoredDocs(): DocsState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredDocsState>;
-    const storedDocs = Array.isArray(parsed.docs) ? parsed.docs.filter(isStoredDoc) : [];
-    if (storedDocs.length === 0) return null;
+    if (!Array.isArray(parsed.docs)) return null;
+    const storedDocs = parsed.docs.filter(isStoredDoc);
 
     const folders = normalizeFolders(Array.isArray(parsed.folders) ? parsed.folders.filter(isFolder) : []);
     const folderIds = new Set(folders.map((folder) => folder.id));
@@ -211,7 +227,7 @@ function readStoredDocs(): DocsState | null {
       parentId: doc.parentId && folderIds.has(doc.parentId) ? doc.parentId : null,
       content: localStorage.getItem(DOC_CONTENT_PREFIX + doc.id) ?? doc.content ?? ''
     }));
-    const activeId = docs.some((doc) => doc.id === parsed.activeId) ? String(parsed.activeId) : docs[0].id;
+    const activeId = docs.some((doc) => doc.id === parsed.activeId) ? String(parsed.activeId) : docs[0]?.id ?? null;
     return { docs, folders, activeId };
   } catch {
     return null;

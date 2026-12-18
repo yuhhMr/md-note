@@ -9,6 +9,7 @@ import { useMermaid } from './hooks/useMermaid';
 import { useAuthStore, type AccountUser } from './stores/authStore';
 import { DocBar } from './components/DocBar';
 import { EditorPane } from './components/EditorPane';
+import { EmptyWorkspace } from './components/EmptyWorkspace';
 import { Header } from './components/Header';
 import { LoginDialog } from './components/LoginDialog';
 import { PreviewPane, type CopyKind } from './components/PreviewPane';
@@ -20,6 +21,7 @@ import { Toaster, type ToastItem } from './components/Toaster';
 import {
   createDoc,
   createFolder,
+  getAvailableName,
   getDocPath,
   getFolderTreeIds,
   hasEntryNameConflict,
@@ -74,17 +76,17 @@ export default function App() {
 function Workbench() {
   const navigate = useNavigate();
   const [initialDocs] = useState(() => loadDocs(readInitialMarkdown()));
-  const initialDoc = initialDocs.docs.find((doc) => doc.id === initialDocs.activeId) ?? initialDocs.docs[0];
+  const initialDoc = initialDocs.docs.find((doc) => doc.id === initialDocs.activeId);
   const [docs, setDocs] = useState(initialDocs.docs);
   const [folders, setFolders] = useState(initialDocs.folders);
   const [activeId, setActiveId] = useState(initialDocs.activeId);
   const [sidebarOpen, setSidebarOpen] = useState(() => readStorage(STORAGE_KEYS.sidebar) !== '0');
-  const [markdown, setMarkdown] = useState(initialDoc.content);
+  const [markdown, setMarkdown] = useState(initialDoc?.content ?? '');
   const [themeId, setThemeId] = useState(() => readStorage(STORAGE_KEYS.theme) ?? 'default');
   const [mode, setMode] = useState<'phone' | 'desktop'>(() =>
     readStorage(STORAGE_KEYS.mode) === 'desktop' ? 'desktop' : 'phone'
   );
-  const [filename, setFilename] = useState(initialDoc.name);
+  const [filename, setFilename] = useState(initialDoc?.name ?? '');
   const [follow, setFollow] = useState(() => readStorage(STORAGE_KEYS.follow) !== '0');
   const [view, setView] = useState<ViewMode>(() => readViewMode(readStorage(STORAGE_KEYS.view)));
 
@@ -166,7 +168,7 @@ function Workbench() {
 
   // 预览渲染：mermaid 图片就绪后会重新触发
   useEffect(() => {
-    if (!debouncedMarkdown.trim()) {
+    if (!activeId || !debouncedMarkdown.trim()) {
       setHtml('');
       setRenderError('');
       return;
@@ -204,7 +206,7 @@ function Workbench() {
       alive = false;
       controller.abort();
     };
-  }, [debouncedMarkdown, themeId, mermaid.images]);
+  }, [debouncedMarkdown, themeId, mermaid.images, activeId]);
 
   const importsFile = useCallback(
     async (file: File) => {
@@ -270,6 +272,7 @@ function Workbench() {
     const doc = docs.find((item) => item.id === activeId);
     return doc ? getDocPath({ ...doc, name: filename }, folders) : filename;
   }, [docs, folders, activeId, filename]);
+  const hasActiveDoc = docs.some((doc) => doc.id === activeId);
 
   const switchDoc = (id: string) => {
     if (id === activeId) return;
@@ -284,6 +287,21 @@ function Workbench() {
     setMarkdown(target.content);
     setFilename(target.name);
     saveDocs({ docs: nextDocs, folders, activeId: id });
+  };
+
+  const clearActiveDoc = () => {
+    if (!activeId) return;
+    const nextDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+    const current = nextDocs.find((doc) => doc.id === activeId);
+    if (current) saveDoc(current);
+    setDocs(nextDocs);
+    setActiveId(null);
+    setMarkdown('');
+    setFilename('');
+    setHtml('');
+    setLoading(false);
+    setRenderError('');
+    saveDocs({ docs: nextDocs, folders, activeId: null });
   };
 
   const createEntry = (kind: EntryKind, parentId: string | null, rawName: string): string | null => {
@@ -317,6 +335,11 @@ function Workbench() {
     saveDocs({ docs: nextDocs, folders, activeId: doc.id });
     notify('已新建文件', 'success');
     return null;
+  };
+
+  const createRootDoc = () => {
+    const error = createEntry('file', null, getAvailableName('file', null, docs, folders));
+    if (error) notify(error, 'error');
   };
 
   const renameEntry = (kind: EntryKind, id: string, rawName: string): string | null => {
@@ -354,25 +377,21 @@ function Workbench() {
     const removedDocIds = kind === 'file'
       ? [id]
       : docs.filter((doc) => doc.parentId && removedFolderIds.has(doc.parentId)).map((doc) => doc.id);
-    if (removedDocIds.length >= docs.length) {
-      notify('至少保留一个文件', 'error');
-      return false;
-    }
-
     const removedIdSet = new Set(removedDocIds);
     const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
     const current = syncedDocs.find((doc) => doc.id === activeId);
-    if (current && !removedIdSet.has(activeId)) saveDoc(current);
+    if (current && activeId && !removedIdSet.has(activeId)) saveDoc(current);
 
     const nextDocs = syncedDocs.filter((doc) => !removedIdSet.has(doc.id));
     const nextFolders = kind === 'folder'
       ? folders.filter((folder) => !removedFolderIds.has(folder.id))
       : folders;
-    let nextActive = activeId;
-    if (removedIdSet.has(activeId)) {
-      nextActive = nextDocs[0].id;
-      setMarkdown(nextDocs[0].content);
-      setFilename(nextDocs[0].name);
+    let nextActive: string | null = activeId;
+    if (activeId && removedIdSet.has(activeId)) {
+      const nextDoc = nextDocs[0];
+      nextActive = nextDoc?.id ?? null;
+      setMarkdown(nextDoc?.content ?? '');
+      setFilename(nextDoc?.name ?? '');
     }
 
     setDocs(nextDocs);
@@ -463,6 +482,7 @@ function Workbench() {
             activeId={activeId}
             outline={outline}
             onSelect={switchDoc}
+            onClearSelection={clearActiveDoc}
             onCreate={createEntry}
             onRename={renameEntry}
             onDelete={deleteEntry}
@@ -485,26 +505,32 @@ function Workbench() {
             onImportFile={importsFile}
           />
 
-          <main className={`studio view-${view}`}>
-            {view !== 'preview' ? (
-              <EditorPane value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
-            ) : null}
+          <main className={`studio view-${view}${hasActiveDoc ? '' : ' is-empty'}`}>
+            {hasActiveDoc ? (
+              <>
+                {view !== 'preview' ? (
+                  <EditorPane value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
+                ) : null}
 
-            {view !== 'focus' ? (
-              <PreviewPane
-                html={html}
-                theme={theme}
-                mode={mode}
-                loading={loading}
-                renderError={renderError}
-                mermaidPending={mermaid.pending}
-                mermaidErrors={Object.values(mermaid.errors)}
-                copying={copying}
-                onModeChange={setMode}
-                onCopy={handleCopy}
-              />
-            ) : null}
-            <ScrollRail mode={view} device={mode} />
+                {view !== 'focus' ? (
+                  <PreviewPane
+                    html={html}
+                    theme={theme}
+                    mode={mode}
+                    loading={loading}
+                    renderError={renderError}
+                    mermaidPending={mermaid.pending}
+                    mermaidErrors={Object.values(mermaid.errors)}
+                    copying={copying}
+                    onModeChange={setMode}
+                    onCopy={handleCopy}
+                  />
+                ) : null}
+                <ScrollRail mode={view} device={mode} />
+              </>
+            ) : (
+              <EmptyWorkspace onCreate={createRootDoc} onImportFile={importsFile} />
+            )}
           </main>
         </div>
       </div>
@@ -549,7 +575,7 @@ function LoginRoute() {
   return <LoginDialog onClose={close} onLoggedIn={onLoggedIn} />;
 }
 
-function syncCurrentDoc(docs: LocalDoc[], activeId: string, filename: string, markdown: string): LocalDoc[] {
+function syncCurrentDoc(docs: LocalDoc[], activeId: string | null, filename: string, markdown: string): LocalDoc[] {
   return docs.map((doc) => {
     if (doc.id !== activeId || (doc.name === filename && doc.content === markdown)) return doc;
     return { ...doc, name: filename, content: markdown, updatedAt: Date.now() };
