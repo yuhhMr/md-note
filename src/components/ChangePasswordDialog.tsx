@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { PASSWORD_HINT, validateConfirmPassword, validateNewPassword } from '../lib/passwordRules';
 import { platformUserApi } from '../lib/platformUserApi';
 import { Dialog } from './Dialog';
 import { IconLock } from './icons';
@@ -9,41 +10,63 @@ interface ChangePasswordDialogProps {
   onClose: () => void;
 }
 
-/** 修改密码：旧密码 + 新密码 + 确认，与玄武 `PUT /system/user/{id}/password` 对齐。 */
+type PasswordField = 'oldPassword' | 'newPassword' | 'confirmPassword';
+type PasswordValues = Record<PasswordField, string>;
+
+const INITIAL_VALUES: PasswordValues = {
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+};
+
+/**
+ * 修改密码：与玄武 profile.vue 一致，必填 + 6–32 位 + 两次一致，
+ * 失焦即校验，提交时整体复核。
+ */
 export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogProps) {
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
+  const [values, setValues] = useState<PasswordValues>(INITIAL_VALUES);
+  const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({});
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
+  const validateField = (field: PasswordField, value: string, all: PasswordValues): string => {
+    // 旧密码可能是历史弱密码，只校验必填，不套用新密码强度。
+    if (field === 'oldPassword') return value ? '' : '请输入当前密码。';
+    if (field === 'newPassword') return validateNewPassword(value);
+    return validateConfirmPassword(value, all.newPassword);
+  };
+
+  const changeValue = (field: PasswordField, value: string) => {
+    const next = { ...values, [field]: value };
+    setValues(next);
+    if (errors[field]) {
+      setErrors((current) => ({ ...current, [field]: validateField(field, value, next) }));
+    }
+  };
+
+  const blurField = (field: PasswordField) => {
+    setErrors((current) => ({ ...current, [field]: validateField(field, values[field], values) }));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!oldPassword) {
-      setError('请输入当前密码。');
-      return;
-    }
-    if (newPassword.length < 6) {
-      setError('新密码至少 6 位。');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('两次输入的新密码不一致。');
-      return;
-    }
-    if (newPassword === oldPassword) {
-      setError('新密码不能与当前密码相同。');
-      return;
-    }
+
+    const nextErrors: Partial<Record<PasswordField, string>> = {
+      oldPassword: validateField('oldPassword', values.oldPassword, values),
+      newPassword: validateField('newPassword', values.newPassword, values),
+      confirmPassword: validateField('confirmPassword', values.confirmPassword, values)
+    };
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) return;
 
     setSaving(true);
-    setError('');
     try {
-      await platformUserApi.changePassword(userId, oldPassword, newPassword);
+      await platformUserApi.changePassword(userId, values.oldPassword, values.newPassword);
       setDone(true);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : '修改密码失败，请稍后重试。');
+      setErrors({
+        newPassword: cause instanceof Error && cause.message ? cause.message : '修改密码失败，请稍后重试。'
+      });
     } finally {
       setSaving(false);
     }
@@ -69,7 +92,7 @@ export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogPr
   return (
     <Dialog
       title="修改密码"
-      description="为了账号安全，建议使用字母、数字与符号的组合。"
+      description={PASSWORD_HINT}
       width={420}
       onClose={onClose}
       footer={
@@ -87,41 +110,40 @@ export function ChangePasswordDialog({ userId, onClose }: ChangePasswordDialogPr
         <TextField
           label="当前密码"
           type="password"
-          value={oldPassword}
+          value={values.oldPassword}
           autoComplete="current-password"
           icon={<IconLock width={14} height={14} />}
-          onChange={(value) => {
-            setOldPassword(value);
-            setError('');
-          }}
+          maxLength={32}
+          error={errors.oldPassword}
+          reserveErrorSpace
+          onChange={(value) => changeValue('oldPassword', value)}
+          onBlur={() => blurField('oldPassword')}
         />
         <TextField
           label="新密码"
           type="password"
-          value={newPassword}
+          value={values.newPassword}
           autoComplete="new-password"
-          maxLength={32}
           icon={<IconLock width={14} height={14} />}
-          onChange={(value) => {
-            setNewPassword(value);
-            setError('');
-          }}
+          maxLength={32}
+          error={errors.newPassword}
+          reserveErrorSpace
+          onChange={(value) => changeValue('newPassword', value)}
+          onBlur={() => blurField('newPassword')}
         />
         <TextField
           label="确认新密码"
           type="password"
-          value={confirmPassword}
+          value={values.confirmPassword}
           autoComplete="new-password"
-          maxLength={32}
           icon={<IconLock width={14} height={14} />}
-          onChange={(value) => {
-            setConfirmPassword(value);
-            setError('');
-          }}
+          maxLength={32}
+          error={errors.confirmPassword}
+          reserveErrorSpace
+          onChange={(value) => changeValue('confirmPassword', value)}
+          onBlur={() => blurField('confirmPassword')}
         />
       </form>
-
-      {error ? <p className="profile-tip is-error">{error}</p> : null}
     </Dialog>
   );
 }

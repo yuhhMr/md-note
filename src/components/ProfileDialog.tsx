@@ -98,7 +98,6 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
     <>
       <Dialog
         title="个人资料"
-        description="昵称与头像会显示在顶栏，账号不可修改。"
         width={440}
         onClose={onClose}
         footer={
@@ -116,6 +115,9 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
       >
         <div className="profile-hero">
           <UserAvatar name={profile?.nickname || user.nickname} src={profile?.avatar ?? user.avatar} size={76} />
+          {profile?.username || user.username ? (
+            <span className="profile-username">@{profile?.username ?? user.username}</span>
+          ) : null}
           {editable ? (
             <label className={`profile-upload${uploading ? ' is-busy' : ''}`}>
               <input
@@ -159,10 +161,6 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
               placeholder="未设置"
               onChange={(phone) => patchProfile({ phone })}
             />
-            <label className="form-field">
-              <span className="form-label">账号</span>
-              <input className="input" value={profile.username} readOnly />
-            </label>
           </div>
         ) : (
           <dl className="profile-meta">

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { PASSWORD_HINT, validateConfirmPassword, validateNewPassword } from '../lib/passwordRules';
 import { platformUserApi } from '../lib/platformUserApi';
 import { Dialog } from './Dialog';
 import { IconLock } from './icons';
@@ -9,32 +10,52 @@ interface ResetPasswordDialogProps {
   onClose: () => void;
 }
 
-/** 重置密码：直接设置新密码，对接玄武 `PUT /system/user/{id}/password/reset`。 */
+type ResetField = 'newPassword' | 'confirmPassword';
+
+/** 重置密码：与修改密码共用 8–32 位 + 字母数字组合校验，失焦即提示。 */
 export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProps) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState<Partial<Record<ResetField, string>>>({});
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
+  const validateField = (field: ResetField, value: string, nextPassword = newPassword): string =>
+    field === 'newPassword' ? validateNewPassword(value) : validateConfirmPassword(value, nextPassword);
+
+  const changeValue = (field: ResetField, value: string) => {
+    if (field === 'newPassword') setNewPassword(value);
+    else setConfirmPassword(value);
+
+    if (errors[field]) {
+      const nextPassword = field === 'newPassword' ? value : newPassword;
+      setErrors((current) => ({ ...current, [field]: validateField(field, value, nextPassword) }));
+    }
+  };
+
+  const blurField = (field: ResetField) => {
+    const value = field === 'newPassword' ? newPassword : confirmPassword;
+    setErrors((current) => ({ ...current, [field]: validateField(field, value) }));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (newPassword.length < 6) {
-      setError('新密码至少 6 位。');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('两次输入的新密码不一致。');
-      return;
-    }
+
+    const nextErrors: Partial<Record<ResetField, string>> = {
+      newPassword: validateNewPassword(newPassword),
+      confirmPassword: validateConfirmPassword(confirmPassword, newPassword)
+    };
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) return;
 
     setSaving(true);
-    setError('');
     try {
       await platformUserApi.resetPassword(userId, newPassword);
       setDone(true);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : '重置密码失败，请稍后重试。');
+      setErrors({
+        newPassword: cause instanceof Error && cause.message ? cause.message : '重置密码失败，请稍后重试。'
+      });
     } finally {
       setSaving(false);
     }
@@ -60,7 +81,7 @@ export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProp
   return (
     <Dialog
       title="重置密码"
-      description="为当前账号设置新密码，无需输入旧密码。"
+      description={PASSWORD_HINT}
       width={420}
       onClose={onClose}
       footer={
@@ -82,10 +103,10 @@ export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProp
           autoComplete="new-password"
           maxLength={32}
           icon={<IconLock width={14} height={14} />}
-          onChange={(value) => {
-            setNewPassword(value);
-            setError('');
-          }}
+          error={errors.newPassword}
+          reserveErrorSpace
+          onChange={(value) => changeValue('newPassword', value)}
+          onBlur={() => blurField('newPassword')}
         />
         <TextField
           label="确认新密码"
@@ -94,14 +115,12 @@ export function ResetPasswordDialog({ userId, onClose }: ResetPasswordDialogProp
           autoComplete="new-password"
           maxLength={32}
           icon={<IconLock width={14} height={14} />}
-          onChange={(value) => {
-            setConfirmPassword(value);
-            setError('');
-          }}
+          error={errors.confirmPassword}
+          reserveErrorSpace
+          onChange={(value) => changeValue('confirmPassword', value)}
+          onBlur={() => blurField('confirmPassword')}
         />
       </form>
-
-      {error ? <p className="profile-tip is-error">{error}</p> : null}
     </Dialog>
   );
 }
