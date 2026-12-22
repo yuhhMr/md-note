@@ -61,6 +61,20 @@ interface PreparedSvg {
   height: number;
 }
 
+function sanitizeSvgTree(root: Element): void {
+  root.querySelectorAll('script, foreignObject').forEach((element) => element.remove());
+  const elements = [root, ...Array.from(root.querySelectorAll('*'))];
+  elements.forEach((element) => {
+    Array.from(element.attributes).forEach((attribute) => {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim().toLowerCase().replace(/[\u0000-\u0020]+/g, '');
+      if (name.startsWith('on') || ((name === 'href' || name === 'xlink:href') && value.startsWith('javascript:'))) {
+        element.removeAttribute(attribute.name);
+      }
+    });
+  });
+}
+
 function prepareSvg(svg: string): PreparedSvg {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   const root = doc.documentElement;
@@ -68,6 +82,8 @@ function prepareSvg(svg: string): PreparedSvg {
   if (!root.getAttribute('xmlns')) {
     root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   }
+
+  sanitizeSvgTree(root);
 
   const viewBox = (root.getAttribute('viewBox') ?? '')
     .split(/[\s,]+/)

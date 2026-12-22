@@ -33,26 +33,33 @@ function getSecret(): Buffer {
 
   const secret = randomBytes(32);
   mkdirSync(DATA_DIR, { recursive: true });
-  writeFileSync(SECRET_PATH, secret.toString('hex'), 'utf8');
+  writeFileSync(SECRET_PATH, secret.toString('hex'), { encoding: 'utf8', mode: 0o600 });
   secretCache = secret;
   return secret;
+}
+
+function isSecureRequest(req: IncomingMessage): boolean {
+  const forwarded = req.headers['x-forwarded-proto'];
+  const proto = typeof forwarded === 'string' ? forwarded.split(',')[0].trim().toLowerCase() : '';
+  return proto === 'https' || Boolean((req.socket as { encrypted?: boolean }).encrypted);
 }
 
 function sign(payload: string): string {
   return createHmac('sha256', getSecret()).update(payload).digest('hex');
 }
 
-export function createSession(res: ServerResponse, user: SessionUser): void {
+export function createSession(req: IncomingMessage, res: ServerResponse, user: SessionUser): void {
   const payload: SessionPayload = {
     ...user,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const token = `${encoded}.${sign(encoded)}`;
+  const secure = isSecureRequest(req) ? '; Secure' : '';
 
   appendSetCookie(
     res,
-    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}`
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=${SESSION_TTL_SECONDS}`
   );
 }
 
@@ -80,6 +87,7 @@ export function readSession(req: IncomingMessage): SessionUser | null {
   }
 }
 
-export function clearSession(res: ServerResponse): void {
-  appendSetCookie(res, `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+export function clearSession(req: IncomingMessage, res: ServerResponse): void {
+  const secure = isSecureRequest(req) ? '; Secure' : '';
+  appendSetCookie(res, `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=0`);
 }

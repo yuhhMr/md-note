@@ -1,5 +1,8 @@
 export type EntryKind = 'file' | 'folder';
 
+/** 文件夹最大嵌套层数：根目录为第 0 层，一级文件夹为第 1 层。 */
+export const MAX_FOLDER_DEPTH = 6;
+
 export interface EntryRef {
   kind: EntryKind;
   id: string;
@@ -186,6 +189,51 @@ export function isFolderInSubtree(folders: LocalFolder[], candidateId: string, a
     currentId = byId.get(currentId)?.parentId ?? null;
   }
   return false;
+}
+
+/** 返回目标文件夹当前所在层级；null（根目录）返回 0。 */
+export function getFolderDepth(folders: LocalFolder[], folderId: string | null): number {
+  if (!folderId) return 0;
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const visited = new Set<string>();
+  let cursor: string | null = folderId;
+  let depth = 0;
+
+  while (cursor && !visited.has(cursor)) {
+    visited.add(cursor);
+    const folder = byId.get(cursor);
+    if (!folder) break;
+    depth += 1;
+    cursor = folder.parentId;
+  }
+
+  return depth;
+}
+
+export function canCreateFolderAt(folders: LocalFolder[], parentId: string | null): boolean {
+  return getFolderDepth(folders, parentId) < MAX_FOLDER_DEPTH;
+}
+
+/** 文件夹子树高度（包含自身）：没有子文件夹时为 1。 */
+export function getFolderSubtreeHeight(folders: LocalFolder[], rootId: string): number {
+  const children = new Map<string, string[]>();
+  folders.forEach((folder) => {
+    if (!folder.parentId) return;
+    const list = children.get(folder.parentId);
+    if (list) list.push(folder.id);
+    else children.set(folder.parentId, [folder.id]);
+  });
+
+  const visited = new Set<string>();
+  let height = 0;
+  const walk = (id: string, level: number) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    height = Math.max(height, level);
+    children.get(id)?.forEach((childId) => walk(childId, level + 1));
+  };
+  walk(rootId, 1);
+  return height;
 }
 
 export function getFolderTreeIds(folders: LocalFolder[], rootId: string): Set<string> {

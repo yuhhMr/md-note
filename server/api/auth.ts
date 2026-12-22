@@ -111,7 +111,12 @@ export function buildCallbackPage(params: { code?: string; state?: string; error
     code: params.code ?? '',
     state: params.state ?? '',
     error: params.error ?? ''
-  }).replace(/</g, '\\u003c');
+  })
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -121,8 +126,9 @@ export function buildCallbackPage(params: { code?: string; state?: string; error
     <script>
       (function () {
         var payload = ${payload};
-        try { if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*'); } catch (e) {}
-        try { if (window.opener) window.opener.postMessage(payload, '*'); } catch (e) {}
+        var targetOrigin = window.location.origin;
+        try { if (window.parent && window.parent !== window) window.parent.postMessage(payload, targetOrigin); } catch (e) {}
+        try { if (window.opener) window.opener.postMessage(payload, targetOrigin); } catch (e) {}
         document.getElementById('tip').textContent = payload.error ? '登录失败：' + payload.error : '登录成功，请回到原页面。';
       })();
     </script>

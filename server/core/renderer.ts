@@ -94,10 +94,18 @@ export function renderNode(node: UASTNode, options: RenderOptions = {}): string 
         : '';
       return `<td${style}>${renderChildren(node.children, options)}</td>`;
     }
-    case 'image':
-      return `<img src="${escapeHtml(node.url)}" alt="${escapeHtml(node.alt)}"${node.title ? ` title="${escapeHtml(node.title)}"` : ''} />`;
-    case 'link':
-      return `<a href="${escapeHtml(node.url)}"${node.title ? ` title="${escapeHtml(node.title)}"` : ''}>${renderChildren(node.children, options)}</a>`;
+    case 'image': {
+      const src = sanitizeImageUrl(node.url);
+      if (!src) return escapeHtml(node.alt);
+      return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.alt)}"${node.title ? ` title="${escapeHtml(node.title)}"` : ''} />`;
+    }
+    case 'link': {
+      const href = sanitizeLinkUrl(node.url);
+      if (!href) return renderChildren(node.children, options);
+      const external = /^(?:https?:)?\/\//i.test(href);
+      const externalAttrs = external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return `<a href="${escapeHtml(href)}"${externalAttrs}${node.title ? ` title="${escapeHtml(node.title)}"` : ''}>${renderChildren(node.children, options)}</a>`;
+    }
     case 'emphasis':
       return `<em>${renderChildren(node.children, options)}</em>`;
     case 'strong':
@@ -242,4 +250,43 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** 去除空白与控制字符后再判断协议，避免 `java\nscript:` 之类的绕过。 */
+function compactUrl(value: string): string {
+  return value.trim().replace(/[\u0000-\u001f\u007f\s]+/g, '');
+}
+
+/** Markdown 链接只允许 http(s)、mailto、tel 以及相对/锚点地址。 */
+export function sanitizeLinkUrl(raw: string): string | null {
+  const value = raw.trim();
+  const compact = compactUrl(value);
+  if (!compact) return null;
+
+  const schemeMatch = /^([^/?#]*):/.exec(compact);
+  if (!schemeMatch) return value;
+
+  const scheme = schemeMatch[1].toLowerCase();
+  return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel'
+    ? value
+    : null;
+}
+
+/** 图片只允许 http(s)、安全位图 data URI 以及相对路径，禁止 SVG data URI 等主动内容。 */
+export function sanitizeImageUrl(raw: string): string | null {
+  const value = raw.trim();
+  const compact = compactUrl(value);
+  if (!compact) return null;
+
+  if (/^data:/i.test(compact)) {
+    return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(compact)
+      ? value
+      : null;
+  }
+
+  const schemeMatch = /^([^/?#]*):/.exec(compact);
+  if (!schemeMatch) return value;
+
+  const scheme = schemeMatch[1].toLowerCase();
+  return scheme === 'http' || scheme === 'https' ? value : null;
 }

@@ -165,7 +165,7 @@ export function PublishDialog({
             </p>
             <p>已上传正文图片 {result.uploadedImages} 张。</p>
             <div className="dialog-actions">
-              <a className="btn btn-primary" href={result.draftUrl} target="_blank" rel="noreferrer">
+              <a className="btn btn-primary" href={result.draftUrl} target="_blank" rel="noopener noreferrer">
                 打开草稿编辑页
               </a>
               <button type="button" className="btn btn-ghost" onClick={onClose}>

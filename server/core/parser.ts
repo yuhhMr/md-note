@@ -117,7 +117,7 @@ function transformCode(node: Code, options: ParseOptions): UASTNode {
   // mermaid 由浏览器渲染成图片后回传，命中则直接作为图片节点输出。
   if (lang === 'mermaid') {
     const image = options.mermaid?.[hashMermaid(node.value)];
-    if (image) {
+    if (typeof image === 'string' && image) {
       return { type: 'image', url: image, alt: 'mermaid diagram' };
     }
   }

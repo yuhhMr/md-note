@@ -141,7 +141,7 @@ export class WechatClient {
 
   private writeCache(cache: TokenCache): void {
     mkdirSync(dirname(TOKEN_CACHE_PATH), { recursive: true });
-    writeFileSync(TOKEN_CACHE_PATH, JSON.stringify(cache, null, 2), 'utf8');
+    writeFileSync(TOKEN_CACHE_PATH, JSON.stringify(cache, null, 2), { encoding: 'utf8', mode: 0o600 });
   }
 }
 

@@ -1940,6 +1940,30 @@ textarea {
   color: var(--ink-2);
 }
 
+.file-context-menu button.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.file-context-menu button.is-disabled:hover {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.file-context-menu button.is-disabled:hover svg {
+  color: var(--muted);
+}
+
+.sidebar-icon-btn.is-disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.sidebar-icon-btn.is-disabled:hover {
+  background: transparent;
+  color: var(--muted);
+}
+
 .file-context-menu button.is-danger,
 .file-context-menu button.is-danger svg {
   color: var(--danger);

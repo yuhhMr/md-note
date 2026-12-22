@@ -19,11 +19,15 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar, type OutlineItem } from './components/Sidebar';
 import { Toaster, type ToastItem } from './components/Toaster';
 import {
+  MAX_FOLDER_DEPTH,
+  canCreateFolderAt,
   createDoc,
   createFolder,
   getAvailableName,
   getCopyName,
   getDocPath,
+  getFolderDepth,
+  getFolderSubtreeHeight,
   getFolderTreeIds,
   hasEntryNameConflict,
   isFolderInSubtree,
@@ -331,6 +335,9 @@ function Workbench() {
     const nameError = validateEntryName(name);
     if (nameError) return nameError;
     if (parentId && !folders.some((folder) => folder.id === parentId)) return '目标文件夹不存在';
+    if (kind === 'folder' && !canCreateFolderAt(folders, parentId)) {
+      return `文件夹最多支持 ${MAX_FOLDER_DEPTH} 层嵌套`;
+    }
     if (hasEntryNameConflict(docs, folders, parentId, name)) return '同一目录已存在同名文件或文件夹';
 
     const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
@@ -466,10 +473,15 @@ function Workbench() {
     });
     if (moved.length === 0) return;
 
+    const targetDepth = getFolderDepth(folders, parentId);
     for (const entry of moved) {
-      if (entry.kind !== 'folder' || !parentId) continue;
-      if (isFolderInSubtree(folders, parentId, entry.id)) {
+      if (entry.kind !== 'folder') continue;
+      if (parentId && isFolderInSubtree(folders, parentId, entry.id)) {
         notify('不能移动到自身或其子文件夹', 'error');
+        return;
+      }
+      if (targetDepth + getFolderSubtreeHeight(folders, entry.id) > MAX_FOLDER_DEPTH) {
+        notify(`文件夹最多支持 ${MAX_FOLDER_DEPTH} 层嵌套`, 'error');
         return;
       }
     }

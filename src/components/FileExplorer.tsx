@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  MAX_FOLDER_DEPTH,
+  canCreateFolderAt,
   getAvailableName,
   getDocPath,
   getFolderTreeIds,
@@ -230,6 +232,11 @@ export function FileExplorer({
   };
 
   const beginCreate = (kind: EntryKind, parentId: string | null) => {
+    if (kind === 'folder' && !canCreateFolderAt(folders, parentId)) {
+      notify(`文件夹最多支持 ${MAX_FOLDER_DEPTH} 层嵌套`, 'error');
+      setContextMenu(null);
+      return;
+    }
     if (parentId) expandFolder(parentId);
     setEditor({ mode: 'create', kind, parentId, name: getAvailableName(kind, parentId, docs, folders) });
     setEditorError('');
@@ -591,6 +598,9 @@ export function FileExplorer({
       : [{ kind: menuNode.kind, id: menuNode.id }])
     : [];
   const isBatchMenu = Boolean(menuNode) && menuTargets.length > 1;
+  const createParent = getCreateParent();
+  const folderCreateAllowed = canCreateFolderAt(folders, createParent);
+  const menuFolderCreateAllowed = menuNode?.kind === 'folder' && canCreateFolderAt(folders, menuNode.id);
   const menuSubtreeState = menuNode?.kind === 'folder' ? getSubtreeState(menuNode.id) : null;
   const canMoveTargetsToRoot = menuTargets.some((target) => {
     if (target.kind === 'file') return Boolean(docs.find((doc) => doc.id === target.id)?.parentId);
@@ -681,11 +691,17 @@ export function FileExplorer({
               </button>
               <button
                 type="button"
-                className="sidebar-icon-btn"
+                className={`sidebar-icon-btn${folderCreateAllowed ? '' : ' is-disabled'}`}
                 aria-label="新建文件夹"
-                onMouseEnter={(event) => showTooltip(event, '新建文件夹')}
+                aria-disabled={!folderCreateAllowed}
+                onMouseEnter={(event) => showTooltip(
+                  event,
+                  folderCreateAllowed ? '新建文件夹' : `文件夹最多嵌套 ${MAX_FOLDER_DEPTH} 层`
+                )}
                 onMouseLeave={hideTooltip}
-                onClick={() => beginCreate('folder', getCreateParent())}
+                onClick={() => {
+                  if (folderCreateAllowed) beginCreate('folder', createParent);
+                }}
               >
                 <IconFolderPlus width={14} height={14} />
               </button>
@@ -960,9 +976,18 @@ export function FileExplorer({
                       <IconFilePlus />
                       <span className="file-context-label">新建文件</span>
                     </button>
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('folder', menuNode.id))}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={menuFolderCreateAllowed ? undefined : 'is-disabled'}
+                      aria-disabled={!menuFolderCreateAllowed}
+                      onClick={() => {
+                        if (menuFolderCreateAllowed) runMenuAction(() => beginCreate('folder', menuNode.id));
+                      }}
+                    >
                       <IconFolderPlus />
                       <span className="file-context-label">新建文件夹</span>
+                      {!menuFolderCreateAllowed ? <span className="file-context-shortcut">已达上限</span> : null}
                     </button>
                     <div className="file-context-divider" />
                     <button type="button" role="menuitem" onClick={() => runMenuAction(() => toggleSubtree(menuNode.id))}>

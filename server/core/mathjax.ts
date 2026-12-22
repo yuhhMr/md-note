@@ -121,11 +121,45 @@ export function renderMathJax(latex: string, inline: boolean): string {
       return `<svg${rest} style="${style}">`;
     });
 
-    return html;
+    return sanitizeMathMarkup(html);
   } catch {
     const tag = inline ? 'span' : 'div';
     return `<${tag} class="math">${escapeHtml(latex)}</${tag}>`;
   }
+}
+
+function decodeBasicEntities(value: string): string {
+  const fromCode = (code: number) => {
+    try {
+      return String.fromCodePoint(code);
+    } catch {
+      return '';
+    }
+  };
+
+  return value
+    .replace(/&#x([0-9a-f]+);?/gi, (_match, hex: string) => fromCode(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_match, dec: string) => fromCode(Number.parseInt(dec, 10)))
+    .replace(/&colon;?/gi, ':')
+    .replace(/&tab;?/gi, '\t')
+    .replace(/&newline;?/gi, '\n');
+}
+
+/** 约束 MathJax 生成的链接协议，防止 LaTeX \\href 注入 javascript: 等危险地址。 */
+function isSafeMathUrl(raw: string): boolean {
+  const compact = decodeBasicEntities(raw).replace(/[\u0000-\u001f\u007f\s]+/g, '');
+  if (!compact) return false;
+  const schemeMatch = /^([^/?#]*):/.exec(compact);
+  if (!schemeMatch) return true;
+  const scheme = schemeMatch[1].toLowerCase();
+  return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel';
+}
+
+function sanitizeMathMarkup(markup: string): string {
+  return markup.replace(
+    /(\s(?:xlink:)?href=")([^"]*)(")/gi,
+    (match, _prefix: string, url: string) => (isSafeMathUrl(url) ? match : '')
+  );
 }
 
 function escapeHtml(text: string): string {

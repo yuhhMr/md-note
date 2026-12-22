@@ -44,7 +44,7 @@ async function getThumbMediaId(client: WechatClient): Promise<string> {
   }
 
   mkdirSync(dirname(THUMB_CACHE_PATH), { recursive: true });
-  writeFileSync(THUMB_CACHE_PATH, JSON.stringify({ mediaId }, null, 2), 'utf8');
+  writeFileSync(THUMB_CACHE_PATH, JSON.stringify({ mediaId }, null, 2), { encoding: 'utf8', mode: 0o600 });
   return mediaId;
 }
 

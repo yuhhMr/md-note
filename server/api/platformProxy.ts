@@ -1,10 +1,14 @@
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { getPlatformUrl } from '../config';
-import { sendJson } from './http';
+import { isSameOriginRequest, sendJson } from './http';
 
 /** 将 /xw-api 同源转发到 xw-platform，避免浏览器跨域并保留 Bearer 头。 */
 export function proxyPlatform(req: IncomingMessage, res: ServerResponse): void {
+  if (!isSameOriginRequest(req)) {
+    sendJson(res, 403, { error: '请求来源校验失败' });
+    return;
+  }
   const source = new URL(req.url ?? '/', 'http://localhost');
   const base = new URL(getPlatformUrl());
   const transport = base.protocol === 'https:' ? httpsRequest : httpRequest;

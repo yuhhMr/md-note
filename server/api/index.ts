@@ -10,7 +10,7 @@ import type {
   WorkbenchCapabilities
 } from '../../shared/types';
 import { buildCallbackPage, consumeState, createQrLoginUrl, exchangeCodeForUser } from './auth';
-import { HttpError, readJson, requestOrigin, sendHtml, sendJson } from './http';
+import { HttpError, isSameOriginRequest, readJson, requestOrigin, sendHtml, sendJson } from './http';
 import { clearSession, createSession, readSession } from './session';
 
 // 渲染与公众号模块依赖较重（remark / juice / highlight.js），
@@ -40,6 +40,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   const method = req.method ?? 'GET';
 
   try {
+    if (method !== 'GET' && method !== 'HEAD' && !isSameOriginRequest(req)) {
+      throw new HttpError(403, '请求来源校验失败');
+    }
+
+    // 本机使用保留免登录流程；一旦通过公网访问，公众号凭证相关接口必须已登录。
+    if (url.pathname.startsWith('/api/wechat/') && !isLoopbackRequest(req) && !readSession(req)) {
+      throw new HttpError(401, '请先登录后再操作公众号');
+    }
+
     if (method === 'POST' && url.pathname === '/api/convert') {
       const body = await readJson<ConvertRequest>(req);
       if (typeof body.markdown !== 'string') {
@@ -84,17 +93,19 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
 
     if (method === 'POST' && url.pathname === '/api/auth/login') {
-      const body = await readJson<{ code?: string; state?: string }>(req);
-      if (!body.code || !body.state) throw new HttpError(400, '缺少 code 或 state');
+      const body = await readJson<{ code?: unknown; state?: unknown }>(req);
+      if (typeof body.code !== 'string' || typeof body.state !== 'string' || !body.code || !body.state) {
+        throw new HttpError(400, '缺少 code 或 state');
+      }
       consumeState(body.state);
       const user = await exchangeCodeForUser(body.code);
-      createSession(res, user);
+      createSession(req, res, user);
       sendJson(res, 200, { user });
       return;
     }
 
     if (method === 'POST' && url.pathname === '/api/auth/logout') {
-      clearSession(res);
+      clearSession(req, res);
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -104,8 +115,14 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       if (typeof body.markdown !== 'string' || !body.markdown.trim()) {
         throw new HttpError(400, 'markdown 不能为空');
       }
-      if (!body.title?.trim()) {
+      if (typeof body.title !== 'string' || !body.title.trim()) {
         throw new HttpError(400, '标题不能为空');
+      }
+      if (body.author !== undefined && typeof body.author !== 'string') {
+        throw new HttpError(400, 'author 字段必须是字符串');
+      }
+      if (body.digest !== undefined && typeof body.digest !== 'string') {
+        throw new HttpError(400, 'digest 字段必须是字符串');
       }
       const { submitDraft } = await loadDrafts();
       sendJson(res, 200, await submitDraft({ ...body, title: body.title.trim() }));
@@ -113,27 +130,33 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
 
     if (method === 'GET' && url.pathname === '/api/wechat/drafts') {
-      const offset = Number(url.searchParams.get('offset') ?? '0');
-      const count = Number(url.searchParams.get('count') ?? '10');
+      const rawOffset = Number(url.searchParams.get('offset') ?? '0');
+      const rawCount = Number(url.searchParams.get('count') ?? '10');
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.min(Math.floor(rawOffset), 10_000)) : 0;
+      const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(Math.floor(rawCount), 20)) : 10;
       const { listDrafts } = await loadDrafts();
-      sendJson(res, 200, await listDrafts(Number.isFinite(offset) ? offset : 0, Number.isFinite(count) ? count : 10));
+      sendJson(res, 200, await listDrafts(offset, count));
       return;
     }
 
     if (method === 'POST' && url.pathname === '/api/wechat/publish') {
-      const body = await readJson<{ mediaId?: string }>(req);
-      if (!body.mediaId) throw new HttpError(400, '缺少 mediaId');
+      const body = await readJson<{ mediaId?: unknown }>(req);
+      if (typeof body.mediaId !== 'string' || !body.mediaId.trim() || body.mediaId.length > 512) {
+        throw new HttpError(400, '缺少 mediaId');
+      }
       const { publishDraft } = await loadDrafts();
-      await publishDraft(body.mediaId);
+      await publishDraft(body.mediaId.trim());
       sendJson(res, 200, { ok: true });
       return;
     }
 
     if (method === 'POST' && url.pathname === '/api/wechat/draft/delete') {
-      const body = await readJson<{ mediaId?: string }>(req);
-      if (!body.mediaId) throw new HttpError(400, '缺少 mediaId');
+      const body = await readJson<{ mediaId?: unknown }>(req);
+      if (typeof body.mediaId !== 'string' || !body.mediaId.trim() || body.mediaId.length > 512) {
+        throw new HttpError(400, '缺少 mediaId');
+      }
       const { deleteDraft } = await loadDrafts();
-      await deleteDraft(body.mediaId);
+      await deleteDraft(body.mediaId.trim());
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -148,10 +171,14 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       sendJson(res, 400, { error: cause.message, code: cause.errcode });
       return;
     }
-    const message = cause instanceof Error ? cause.message : String(cause);
-    console.error('[api]', message);
-    sendJson(res, 500, { error: message });
+    console.error('[api]', cause);
+    sendJson(res, 500, { error: '服务器内部错误' });
   }
+}
+
+function isLoopbackRequest(req: IncomingMessage): boolean {
+  const address = req.socket.remoteAddress ?? '';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
 function buildAuthStatus(req: IncomingMessage): AuthStatus {
