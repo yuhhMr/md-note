@@ -1155,9 +1155,13 @@ export function FileExplorer({
           }
         >
           <div className="file-delete-message">
-            <p>{deleting.length > 1 ? `确定删除选中的 ${deleting.length} 项吗` : `确定删除「${deletingSingleName}」吗`}</p>
-            {deletingParts.length > 0 ? <p>将同时删除其中 {deletingParts.join(' 和 ')}</p> : null}
-            <span>此操作不可撤销</span>
+            <p className="file-delete-target">
+              {deleting.length > 1 ? `删除选中的 ${deleting.length} 项？` : `删除「${deletingSingleName}」？`}
+            </p>
+            {deletingParts.length > 0 ? (
+              <p className="file-delete-summary">含 {deletingParts.join('、')}</p>
+            ) : null}
+            <span className="file-delete-warning">删除后不可恢复</span>
           </div>
         </Dialog>
       ) : null}

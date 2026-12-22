@@ -2004,17 +2004,17 @@ textarea {
   position: fixed;
   z-index: 140;
   max-width: 220px;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--ink);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 84%, var(--paper));
+  color: var(--ink-2);
   font-size: 11.5px;
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 8px 24px -8px rgba(34, 27, 20, 0.28);
+  box-shadow: 0 10px 24px -14px rgba(34, 27, 20, 0.24), 0 2px 6px rgba(34, 27, 20, 0.05);
   pointer-events: none;
   animation: file-tooltip-in 100ms ease-out;
 }
@@ -2030,17 +2030,46 @@ textarea {
   }
 }
 
+.file-delete-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .file-delete-message p {
-  margin: 0 0 8px;
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.7;
+  margin: 0;
+}
+
+.file-delete-target {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
-.file-delete-message span {
+.file-delete-summary {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.file-delete-warning {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.file-delete-warning::before {
+  content: '·';
+  margin-right: 4px;
+  color: color-mix(in srgb, var(--danger) 65%, transparent);
 }
 
 .btn.btn-danger {
@@ -2110,20 +2139,20 @@ textarea {
 .doc-sidebar-btn::after {
   content: attr(data-tooltip);
   position: absolute;
-  top: calc(100% + 7px);
+  top: calc(100% + 9px);
   left: 0;
   z-index: 30;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--ink);
+  border-radius: 10px 10px 10px 4px;
+  background: color-mix(in srgb, var(--card) 84%, var(--paper));
+  color: var(--ink-2);
   font-size: 11.5px;
   font-weight: 400;
   line-height: 1.35;
   letter-spacing: 0;
   white-space: nowrap;
-  box-shadow: 0 8px 24px -8px rgba(34, 27, 20, 0.28);
+  box-shadow: 0 10px 24px -14px rgba(34, 27, 20, 0.24), 0 2px 6px rgba(34, 27, 20, 0.05);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-2px);
@@ -2340,13 +2369,13 @@ textarea {
 }
 
 .empty-workspace h1 {
-  margin: 10px 0 8px;
+  margin: 8px 0 6px;
   color: var(--ink);
   font-family: var(--font-serif);
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .empty-workspace p {
@@ -2356,10 +2385,133 @@ textarea {
   line-height: 1.8;
 }
 
+.empty-workspace-quote {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+  animation: empty-quote-in 220ms ease-out;
+}
+
+@keyframes empty-quote-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.empty-workspace-quote h1 {
+  max-width: 540px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty-quote-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .empty-workspace .empty-workspace-poem-source {
   color: var(--muted);
   font-size: 11.5px;
+  line-height: 1.5;
   letter-spacing: 0.08em;
+}
+
+.empty-quote-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 78%, var(--paper));
+  box-shadow: 0 1px 2px rgba(34, 27, 20, 0.04);
+}
+
+.empty-quote-like,
+.empty-quote-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease, transform 100ms ease;
+}
+
+.empty-quote-refresh {
+  width: 22px;
+  padding: 0;
+}
+
+.empty-quote-like:hover,
+.empty-quote-refresh:hover {
+  background: var(--card);
+  color: var(--ink-2);
+}
+
+.empty-quote-like:active,
+.empty-quote-refresh:active {
+  transform: scale(0.92);
+}
+
+.empty-quote-actions-divider {
+  flex: none;
+  width: 1px;
+  height: 10px;
+  background: var(--line);
+}
+
+.empty-quote-like.is-liked {
+  color: var(--danger);
+}
+
+.empty-quote-like.is-liked svg {
+  fill: currentColor;
+  animation: empty-like-pop 180ms ease-out;
+}
+
+@keyframes empty-like-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.empty-quote-like-count {
+  max-width: 30px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty-quote-like svg,
+.empty-quote-refresh svg {
+  flex: none;
 }
 
 .empty-workspace-actions {
@@ -3305,26 +3457,28 @@ pre:hover>.copy-code-btn,
 
 /* 自定义提示：替代原生 title，hover / 键盘聚焦时立即显示 */
 .has-tooltip {
+  --tooltip-bg: color-mix(in srgb, var(--card) 84%, var(--paper));
   position: relative;
 }
 
 .has-tooltip::after {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   left: 50%;
   z-index: 140;
   width: max-content;
   max-width: 220px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: var(--ink);
-  color: var(--card);
-  box-shadow: var(--shadow-pop);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--tooltip-bg);
+  color: var(--ink-2);
+  box-shadow: 0 10px 24px -14px rgba(34, 27, 20, 0.24), 0 2px 6px rgba(34, 27, 20, 0.05);
   content: attr(data-tooltip);
   font-family: var(--font-ui);
   font-size: 11.5px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.55;
   letter-spacing: 0;
   text-align: left;
   white-space: normal;
@@ -3332,7 +3486,26 @@ pre:hover>.copy-code-btn,
   visibility: hidden;
   pointer-events: none;
   transform: translate(-50%, 3px);
-  transition: opacity 80ms ease, transform 80ms ease;
+  transition: opacity 80ms ease, transform 80ms ease, visibility 0s linear 80ms;
+}
+
+.has-tooltip::before {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  z-index: 139;
+  width: 8px;
+  height: 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 1px;
+  background: var(--tooltip-bg);
+  content: '';
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%) rotate(45deg);
+  transition: opacity 80ms ease, visibility 0s linear 80ms;
 }
 
 .has-tooltip:hover::after,
@@ -3340,12 +3513,26 @@ pre:hover>.copy-code-btn,
   opacity: 1;
   visibility: visible;
   transform: translate(-50%, 0);
+  transition: opacity 80ms ease, transform 80ms ease;
+}
+
+.has-tooltip:hover::before,
+.has-tooltip:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 80ms ease;
 }
 
 .field-help::after,
 .cloud-help::after {
   left: 0;
   transform: translate(0, 3px);
+}
+
+.field-help::before,
+.cloud-help::before {
+  left: 12px;
+  transform: rotate(45deg);
 }
 
 .field-help:hover::after,
@@ -3361,6 +3548,12 @@ pre:hover>.copy-code-btn,
   right: 0;
   left: auto;
   transform: translate(0, 3px);
+}
+
+.cloud-test-slot::before {
+  right: 11px;
+  left: auto;
+  transform: rotate(45deg);
 }
 
 .dialog-footnote {

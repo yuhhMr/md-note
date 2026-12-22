@@ -1,13 +1,72 @@
 import { useState } from 'react';
-import { IconDoc, IconFilePlus, IconUpload } from './icons';
+import quotesData from '../data/quotes.json';
+import { IconDoc, IconFilePlus, IconHeart, IconRefresh, IconUpload } from './icons';
 
 interface EmptyWorkspaceProps {
   onCreate: () => void;
   onImportFile: (file: File) => void;
 }
 
+interface Quote {
+  id: string;
+  text: string;
+  author: string;
+  source: string;
+  likes: number;
+}
+
+const QUOTES = quotesData as Quote[];
+const LIKED_QUOTES_STORAGE_KEY = 'mdnote:quote-liked-ids';
+
+function pickNextQuote(current: number): number {
+  if (QUOTES.length <= 1) return current;
+  let next = Math.floor(Math.random() * QUOTES.length);
+  if (next === current) next = (next + 1) % QUOTES.length;
+  return next;
+}
+
+function formatLikeCount(count: number): string {
+  if (count >= 1000) return '999+';
+  return String(count);
+}
+
+function readLikedQuoteIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(LIKED_QUOTES_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is string => typeof id === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveLikedQuoteIds(ids: Set<string>) {
+  try {
+    window.localStorage.setItem(LIKED_QUOTES_STORAGE_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // 本地存储不可用时仅保留当前会话内的点赞状态。
+  }
+}
+
 export function EmptyWorkspace({ onCreate, onImportFile }: EmptyWorkspaceProps) {
   const [dragging, setDragging] = useState(false);
+  const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * QUOTES.length));
+  const [likedQuoteIds, setLikedQuoteIds] = useState<Set<string>>(readLikedQuoteIds);
+  const quote = QUOTES[quoteIndex] ?? QUOTES[0];
+  const isLiked = likedQuoteIds.has(quote.id);
+  const likeCount = quote.likes + (isLiked ? 1 : 0);
+
+  const toggleLike = () => {
+    setLikedQuoteIds((current) => {
+      const next = new Set(current);
+      if (next.has(quote.id)) next.delete(quote.id);
+      else next.add(quote.id);
+      saveLikedQuoteIds(next);
+      return next;
+    });
+  };
 
   return (
     <section
@@ -46,8 +105,36 @@ export function EmptyWorkspace({ onCreate, onImportFile }: EmptyWorkspaceProps) 
           <span className="empty-ink-dot" />
         </div>
 
-        <h1>文章本天成，妙手偶得之</h1>
-        <p className="empty-workspace-poem-source">陆游《文章》</p>
+        <div className="empty-workspace-quote" key={quoteIndex}>
+          <h1>{quote.text}</h1>
+          <div className="empty-quote-meta">
+            <span className="empty-workspace-poem-source">—— {quote.author}{quote.source}</span>
+            <span className="empty-quote-actions">
+              <button
+                type="button"
+                className={`empty-quote-like${isLiked ? ' is-liked' : ''}`}
+                aria-label={isLiked ? `取消点赞（${likeCount}）` : `点赞（${likeCount}）`}
+                aria-pressed={isLiked}
+                onClick={toggleLike}
+              >
+                <IconHeart width={12} height={12} />
+                {likeCount > 0 ? (
+                  <span className="empty-quote-like-count">{formatLikeCount(likeCount)}</span>
+                ) : null}
+              </button>
+              <span className="empty-quote-actions-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="empty-quote-refresh has-tooltip"
+                data-tooltip="换一句"
+                aria-label="刷新名句"
+                onClick={() => setQuoteIndex(pickNextQuote)}
+              >
+                <IconRefresh width={12} height={12} />
+              </button>
+            </span>
+          </div>
+        </div>
 
         <div className="empty-workspace-actions">
           <button type="button" className="btn btn-primary" onClick={onCreate}>
