@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import quotesData from '../data/quotes.json';
+import type { QuoteTag } from '../lib/quoteCategories';
 import { IconDoc, IconFilePlus, IconHeart, IconRefresh, IconUpload } from './icons';
 
 interface EmptyWorkspaceProps {
@@ -12,6 +13,7 @@ interface Quote {
   text: string;
   author: string;
   source: string;
+  tag: QuoteTag;
   likes: number;
 }
 
