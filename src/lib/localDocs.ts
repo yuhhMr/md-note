@@ -1,5 +1,10 @@
 export type EntryKind = 'file' | 'folder';
 
+export interface EntryRef {
+  kind: EntryKind;
+  id: string;
+}
+
 export interface LocalDoc {
   id: string;
   name: string;
@@ -148,6 +153,26 @@ export function getAvailableName(
     name = `${base} ${index}${extension}`;
   }
   return name;
+}
+
+export function getCopyName(
+  name: string,
+  parentId: string | null,
+  docs: LocalDoc[],
+  folders: LocalFolder[]
+): string {
+  const trimmed = name.trim();
+  const dot = trimmed.lastIndexOf('.');
+  const base = dot > 0 ? trimmed.slice(0, dot) : trimmed;
+  const extension = dot > 0 ? trimmed.slice(dot) : '';
+  let index = 1;
+  let candidate = `${base} 副本${extension}`;
+
+  while (hasEntryNameConflict(docs, folders, parentId, candidate)) {
+    index += 1;
+    candidate = `${base} 副本 ${index}${extension}`;
+  }
+  return candidate;
 }
 
 export function isFolderInSubtree(folders: LocalFolder[], candidateId: string, ancestorId: string): boolean {

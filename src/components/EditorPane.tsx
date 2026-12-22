@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorSelection } from '@codemirror/state';
@@ -41,6 +41,11 @@ interface EditorPaneProps {
   value: string;
   onChange: (value: string) => void;
   onImportFile: (file: File) => void;
+  ref?: Ref<EditorPaneHandle>;
+}
+
+export interface EditorPaneHandle {
+  scrollToHeading: (index: number) => void;
 }
 
 interface MarkdownAction {
@@ -322,7 +327,7 @@ const editorTheme = EditorView.theme({
   }
 });
 
-export function EditorPane({ value, onChange, onImportFile }: EditorPaneProps) {
+export function EditorPane({ value, onChange, onImportFile, ref }: EditorPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -370,6 +375,18 @@ export function EditorPane({ value, onChange, onImportFile }: EditorPaneProps) {
       view.dispatch({ changes: { from: 0, to: current.length, insert: value } });
     }
   }, [value]);
+
+  useImperativeHandle(ref, () => ({
+    scrollToHeading(index: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const position = findHeadingPositions(view.state.doc.toString())[index];
+      if (position === undefined) return;
+      view.dispatch({
+        effects: EditorView.scrollIntoView(position, { y: 'start', yMargin: 12 })
+      });
+    }
+  }), []);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -562,4 +579,22 @@ export function EditorPane({ value, onChange, onImportFile }: EditorPaneProps) {
       </div>
     </section>
   );
+}
+
+/** 与大纲解析保持一致：跳过代码块，返回每个标题行的起始偏移量。 */
+function findHeadingPositions(markdown: string): number[] {
+  const positions: number[] = [];
+  let inCode = false;
+  let offset = 0;
+
+  for (const line of markdown.split('\n')) {
+    if (/^\s*```/.test(line)) {
+      inCode = !inCode;
+    } else if (!inCode && /^(#{1,6})\s+(.+)$/.test(line)) {
+      positions.push(offset);
+    }
+    offset += line.length + 1;
+  }
+
+  return positions;
 }

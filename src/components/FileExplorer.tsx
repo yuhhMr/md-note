@@ -1,9 +1,19 @@
-import { useEffect, useMemo, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   getAvailableName,
+  getDocPath,
   getFolderTreeIds,
   type EntryKind,
+  type EntryRef,
   type LocalDoc,
   type LocalFolder
 } from '../lib/localDocs';
@@ -13,13 +23,17 @@ import {
   IconChevronRight,
   IconClose,
   IconCollapse,
+  IconCopy,
   IconDoc,
+  IconDownload,
   IconFilePlus,
   IconFolder,
   IconFolderOpen,
   IconFolderPlus,
+  IconLink,
   IconMore,
   IconPen,
+  IconSearch,
   IconTrash
 } from './icons';
 
@@ -27,12 +41,18 @@ interface FileExplorerProps {
   docs: LocalDoc[];
   folders: LocalFolder[];
   activeId: string | null;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onSelect: (id: string) => void;
   onClearSelection: () => void;
   onCreate: (kind: EntryKind, parentId: string | null, name: string) => string | null;
   onRename: (kind: EntryKind, id: string, name: string) => string | null;
-  onDelete: (kind: EntryKind, id: string) => boolean;
-  onMove: (kind: EntryKind, id: string, parentId: string | null) => void;
+  onDelete: (entries: EntryRef[]) => boolean;
+  onMove: (entries: EntryRef[], parentId: string | null) => void;
+  onDuplicate: (id: string) => void;
+  onExport: (id: string) => void;
+  onImportFiles: (files: File[], parentId: string | null) => void;
+  notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
 }
 
@@ -61,30 +81,55 @@ export function FileExplorer({
   docs,
   folders,
   activeId,
+  collapsed,
+  onToggleCollapse,
   onSelect,
   onClearSelection,
   onCreate,
   onRename,
   onDelete,
   onMove,
+  onDuplicate,
+  onExport,
+  onImportFiles,
+  notify,
   onClose
 }: FileExplorerProps) {
   const [expanded, setExpanded] = useState<Set<string>>(readExpandedFolders);
-  const [selected, setSelected] = useState<{ kind: EntryKind; id: string } | null>(
+  const [selection, setSelection] = useState<Set<string>>(() =>
+    activeId ? new Set([nodeKey('file', activeId)]) : new Set()
+  );
+  const [cursor, setCursor] = useState<EntryRef | null>(() =>
     activeId ? { kind: 'file', id: activeId } : null
   );
+  const [anchorKey, setAnchorKey] = useState<string | null>(() =>
+    activeId ? nodeKey('file', activeId) : null
+  );
+  const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editorError, setEditorError] = useState('');
-  const [dragNode, setDragNode] = useState<ExplorerNode | null>(null);
+  const [dragNodes, setDragNodes] = useState<ExplorerNode[]>([]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [deleting, setDeleting] = useState<ExplorerNode | null>(null);
+  const [deleting, setDeleting] = useState<EntryRef[] | null>(null);
 
-  const visibleNodes = useMemo(() => buildVisibleNodes(docs, folders, expanded), [docs, folders, expanded]);
-  const invalidDropFolderIds = useMemo(
-    () => dragNode?.kind === 'folder' ? getFolderTreeIds(folders, dragNode.id) : null,
-    [dragNode, folders]
+  const treeRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const searching = query.trim().length > 0;
+  const visibleNodes = useMemo(
+    () => searching ? buildFilteredNodes(docs, folders, query) : buildVisibleNodes(docs, folders, expanded),
+    [docs, folders, expanded, query, searching]
   );
+  const invalidDropFolderIds = useMemo(() => {
+    if (!dragNodes.some((node) => node.kind === 'folder')) return null;
+    const ids = new Set<string>();
+    dragNodes.forEach((node) => {
+      if (node.kind !== 'folder') return;
+      getFolderTreeIds(folders, node.id).forEach((id) => ids.add(id));
+    });
+    return ids;
+  }, [dragNodes, folders]);
 
   useEffect(() => {
     try {
@@ -96,38 +141,59 @@ export function FileExplorer({
 
   useEffect(() => {
     if (!activeId) {
-      setSelected(null);
+      setCursor(null);
+      setSelection(new Set());
+      setAnchorKey(null);
       return;
     }
-    setSelected({ kind: 'file', id: activeId });
+    const key = nodeKey('file', activeId);
+    setCursor({ kind: 'file', id: activeId });
+    setSelection(new Set([key]));
+    setAnchorKey(key);
+
     const activeDoc = docs.find((doc) => doc.id === activeId);
-    if (!activeDoc) return;
-
-    const byId = new Map(folders.map((folder) => [folder.id, folder]));
-    const ancestors: string[] = [];
-    const visited = new Set<string>();
-    let parentId = activeDoc.parentId;
-    while (parentId && !visited.has(parentId)) {
-      visited.add(parentId);
-      ancestors.push(parentId);
-      parentId = byId.get(parentId)?.parentId ?? null;
+    if (activeDoc) {
+      const byId = new Map(folders.map((folder) => [folder.id, folder]));
+      const ancestors: string[] = [];
+      const visited = new Set<string>();
+      let parentId = activeDoc.parentId;
+      while (parentId && !visited.has(parentId)) {
+        visited.add(parentId);
+        ancestors.push(parentId);
+        parentId = byId.get(parentId)?.parentId ?? null;
+      }
+      if (ancestors.length > 0) {
+        setExpanded((current) => {
+          const next = new Set(current);
+          ancestors.forEach((id) => next.add(id));
+          return next;
+        });
+      }
     }
-    if (ancestors.length === 0) return;
 
-    setExpanded((current) => {
-      const next = new Set(current);
-      ancestors.forEach((id) => next.add(id));
-      return next;
+    window.requestAnimationFrame(() => {
+      const button = treeRef.current?.querySelector<HTMLButtonElement>(`[data-node-key="${key}"]`);
+      button?.scrollIntoView({ block: 'nearest' });
     });
   }, [activeId]);
 
   useEffect(() => {
-    if (!selected) return;
-    const exists = selected.kind === 'file'
-      ? docs.some((doc) => doc.id === selected.id)
-      : folders.some((folder) => folder.id === selected.id);
-    if (!exists) setSelected(null);
-  }, [docs, folders, selected]);
+    const entryExists = (entry: EntryRef) =>
+      entry.kind === 'file'
+        ? docs.some((doc) => doc.id === entry.id)
+        : folders.some((folder) => folder.id === entry.id);
+
+    setSelection((current) => {
+      if (current.size === 0) return current;
+      const next = new Set<string>();
+      current.forEach((key) => {
+        if (entryExists(parseNodeKey(key))) next.add(key);
+      });
+      return next.size === current.size ? current : next;
+    });
+    if (cursor && !entryExists(cursor)) setCursor(null);
+    if (anchorKey && !entryExists(parseNodeKey(anchorKey))) setAnchorKey(null);
+  }, [docs, folders, cursor, anchorKey]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -139,8 +205,8 @@ export function FileExplorer({
   }, [contextMenu]);
 
   const getCreateParent = (): string | null => {
-    if (selected?.kind === 'folder' && folders.some((folder) => folder.id === selected.id)) return selected.id;
-    if (selected?.kind === 'file') return docs.find((doc) => doc.id === selected.id)?.parentId ?? null;
+    if (cursor?.kind === 'folder' && folders.some((folder) => folder.id === cursor.id)) return cursor.id;
+    if (cursor?.kind === 'file') return docs.find((doc) => doc.id === cursor.id)?.parentId ?? null;
     return docs.find((doc) => doc.id === activeId)?.parentId ?? null;
   };
 
@@ -152,6 +218,10 @@ export function FileExplorer({
   };
 
   const beginRename = (node: ExplorerNode) => {
+    const key = nodeKey(node.kind, node.id);
+    setSelection(new Set([key]));
+    setAnchorKey(key);
+    setCursor({ kind: node.kind, id: node.id });
     setEditor({ mode: 'rename', kind: node.kind, id: node.id, parentId: node.parentId, name: node.name });
     setEditorError('');
     setContextMenu(null);
@@ -180,48 +250,143 @@ export function FileExplorer({
     });
   };
 
-  const selectNode = (node: ExplorerNode) => {
-    setSelected({ kind: node.kind, id: node.id });
+  const focusNode = (node: ExplorerNode) => {
+    const key = nodeKey(node.kind, node.id);
+    window.requestAnimationFrame(() => {
+      const button = treeRef.current?.querySelector<HTMLButtonElement>(`[data-node-key="${key}"]`);
+      button?.focus();
+      button?.scrollIntoView({ block: 'nearest' });
+    });
+  };
+
+  const selectSingle = (node: ExplorerNode) => {
+    const key = nodeKey(node.kind, node.id);
+    setSelection(new Set([key]));
+    setAnchorKey(key);
+    setCursor({ kind: node.kind, id: node.id });
+  };
+
+  const activateNode = (node: ExplorerNode) => {
+    selectSingle(node);
     if (node.kind === 'file') onSelect(node.id);
-    else toggleFolder(node.id);
+    else if (!searching) toggleFolder(node.id);
+  };
+
+  const handleNodeClick = (event: ReactMouseEvent<HTMLButtonElement>, node: ExplorerNode) => {
+    const key = nodeKey(node.kind, node.id);
+
+    if (event.shiftKey && anchorKey) {
+      const anchorIndex = visibleNodes.findIndex((item) => nodeKey(item.kind, item.id) === anchorKey);
+      const targetIndex = visibleNodes.findIndex((item) => nodeKey(item.kind, item.id) === key);
+      if (anchorIndex >= 0 && targetIndex >= 0) {
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        const next = new Set<string>();
+        for (let index = start; index <= end; index += 1) {
+          next.add(nodeKey(visibleNodes[index].kind, visibleNodes[index].id));
+        }
+        setSelection(next);
+        setCursor({ kind: node.kind, id: node.id });
+        return;
+      }
+    }
+
+    if (event.ctrlKey || event.metaKey) {
+      setSelection((current) => {
+        const next = new Set(current);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      setAnchorKey(key);
+      setCursor({ kind: node.kind, id: node.id });
+      return;
+    }
+
+    activateNode(node);
+  };
+
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    if (value === query) return;
+    setSelection(new Set());
+    setCursor(null);
+    setAnchorKey(null);
   };
 
   const canDropOn = (targetParentId: string | null): boolean => {
-    if (!dragNode) return false;
-    if (dragNode.parentId === targetParentId) return false;
-    if (dragNode.kind === 'folder' && targetParentId && invalidDropFolderIds?.has(targetParentId)) return false;
-    return true;
+    if (dragNodes.length === 0) return false;
+    if (targetParentId && invalidDropFolderIds?.has(targetParentId)) return false;
+    return dragNodes.some((node) => node.parentId !== targetParentId);
   };
 
   const startDrag = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
-    setDragNode(node);
-    setSelected({ kind: node.kind, id: node.id });
+    const key = nodeKey(node.kind, node.id);
+    if (!selection.has(key)) selectSingle(node);
+    const candidates = selection.has(key) && selection.size > 1
+      ? visibleNodes.filter((item) => selection.has(nodeKey(item.kind, item.id)))
+      : [node];
+    const nodes = normalizeDragNodes(candidates, folders);
+    setDragNodes(nodes);
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', `${node.kind}:${node.id}`);
+    event.dataTransfer.setData('text/plain', nodes.map((item) => nodeKey(item.kind, item.id)).join('\n'));
   };
 
   const finishDrag = () => {
-    setDragNode(null);
+    setDragNodes([]);
     setDropTarget(null);
   };
 
-  const dragOverFolder = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
+  const autoScroll = (event: DragEvent<HTMLElement>) => {
+    const container = treeRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const edge = 32;
+    if (event.clientY < rect.top + edge) container.scrollTop -= 14;
+    else if (event.clientY > rect.bottom - edge) container.scrollTop += 14;
+  };
+
+  const dragOverNode = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
+    if (isExternalFileDrag(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'copy';
+      const targetParentId = node.kind === 'folder' ? node.id : node.parentId;
+      setDropTarget(targetParentId ?? ROOT_DROP_ID);
+      autoScroll(event);
+      return;
+    }
+
     event.stopPropagation();
-    if (node.kind !== 'folder' || !canDropOn(node.id)) {
+    autoScroll(event);
+    const targetParentId = node.kind === 'folder' ? node.id : node.parentId;
+    if (!canDropOn(targetParentId)) {
       setDropTarget(null);
       return;
     }
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    setDropTarget(node.id);
+    setDropTarget(node.kind === 'folder' ? node.id : (node.parentId ?? ROOT_DROP_ID));
   };
 
-  const dropOnFolder = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
+  const dropOnNode = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
     event.preventDefault();
     event.stopPropagation();
-    if (dragNode && node.kind === 'folder' && canDropOn(node.id)) {
-      onMove(dragNode.kind, dragNode.id, node.id);
-      setExpanded((current) => new Set(current).add(node.id));
+    const targetParentId = node.kind === 'folder' ? node.id : node.parentId;
+
+    if (isExternalFileDrag(event)) {
+      const files = Array.from(event.dataTransfer.files ?? []);
+      if (files.length > 0) onImportFiles(files, targetParentId);
+      finishDrag();
+      return;
+    }
+
+    if (dragNodes.length > 0 && canDropOn(targetParentId)) {
+      const entries = dragNodes
+        .filter((item) => item.parentId !== targetParentId)
+        .map((item) => ({ kind: item.kind, id: item.id }));
+      if (entries.length > 0) onMove(entries, targetParentId);
+      if (targetParentId) setExpanded((current) => new Set(current).add(targetParentId));
     }
     finishDrag();
   };
@@ -230,7 +395,10 @@ export function FileExplorer({
     if (event.target instanceof HTMLInputElement) return;
     event.preventDefault();
     event.stopPropagation();
-    if (node) setSelected({ kind: node.kind, id: node.id });
+    if (node) {
+      const key = nodeKey(node.kind, node.id);
+      if (!selection.has(key)) selectSingle(node);
+    }
     const rect = event.currentTarget.getBoundingClientRect();
     setContextMenu({
       x: event.clientX || rect.left,
@@ -244,11 +412,202 @@ export function FileExplorer({
     setContextMenu(null);
   };
 
-  const deletingFolderIds = deleting?.kind === 'folder' ? getFolderTreeIds(folders, deleting.id) : null;
-  const deletingFileCount = deletingFolderIds
-    ? docs.filter((doc) => doc.parentId && deletingFolderIds.has(doc.parentId)).length
-    : 1;
-  const deletingChildFolderCount = deletingFolderIds ? deletingFolderIds.size - 1 : 0;
+  const requestDelete = (entries: EntryRef[]) => {
+    if (entries.length === 0) return;
+    setDeleting(entries);
+    setContextMenu(null);
+  };
+
+  const copyPath = async (node: ExplorerNode) => {
+    const path = node.kind === 'file'
+      ? (() => {
+        const doc = docs.find((item) => item.id === node.id);
+        return doc ? getDocPath(doc, folders) : node.name;
+      })()
+      : getFolderPath(node.id, folders);
+    try {
+      await navigator.clipboard.writeText(path);
+      notify('已复制路径', 'success');
+    } catch {
+      notify('复制路径失败', 'error');
+    }
+  };
+
+  const handleTreeKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLInputElement) return;
+
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      return;
+    }
+
+    if (visibleNodes.length === 0) return;
+    const currentKey = cursor ? nodeKey(cursor.kind, cursor.id) : null;
+    const currentIndex = currentKey
+      ? visibleNodes.findIndex((node) => nodeKey(node.kind, node.id) === currentKey)
+      : -1;
+
+    const moveTo = (nextIndex: number, extendSelection = false) => {
+      const node = visibleNodes[nextIndex];
+      if (!node) return;
+      const key = nodeKey(node.kind, node.id);
+      if (extendSelection && anchorKey) {
+        const anchorIndex = visibleNodes.findIndex((item) => nodeKey(item.kind, item.id) === anchorKey);
+        if (anchorIndex >= 0) {
+          const start = Math.min(anchorIndex, nextIndex);
+          const end = Math.max(anchorIndex, nextIndex);
+          const next = new Set<string>();
+          for (let index = start; index <= end; index += 1) {
+            next.add(nodeKey(visibleNodes[index].kind, visibleNodes[index].id));
+          }
+          setSelection(next);
+          setCursor({ kind: node.kind, id: node.id });
+          focusNode(node);
+          return;
+        }
+      }
+      selectSingle(node);
+      focusNode(node);
+    };
+
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        moveTo(currentIndex < 0 ? 0 : Math.min(visibleNodes.length - 1, currentIndex + 1), event.shiftKey);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        moveTo(currentIndex < 0 ? visibleNodes.length - 1 : Math.max(0, currentIndex - 1), event.shiftKey);
+        break;
+      case 'Home':
+        event.preventDefault();
+        moveTo(0, event.shiftKey);
+        break;
+      case 'End':
+        event.preventDefault();
+        moveTo(visibleNodes.length - 1, event.shiftKey);
+        break;
+      case 'ArrowRight': {
+        if (currentIndex < 0) break;
+        const node = visibleNodes[currentIndex];
+        if (node.kind !== 'folder' || searching) break;
+        event.preventDefault();
+        if (!expanded.has(node.id)) toggleFolder(node.id);
+        else if (visibleNodes[currentIndex + 1]?.parentId === node.id) moveTo(currentIndex + 1);
+        break;
+      }
+      case 'ArrowLeft': {
+        if (currentIndex < 0) break;
+        const node = visibleNodes[currentIndex];
+        if (node.kind === 'folder' && !searching && expanded.has(node.id)) {
+          event.preventDefault();
+          toggleFolder(node.id);
+          break;
+        }
+        if (!node.parentId) break;
+        const parent = visibleNodes.find((item) => item.kind === 'folder' && item.id === node.parentId);
+        if (parent) {
+          event.preventDefault();
+          selectSingle(parent);
+          focusNode(parent);
+        }
+        break;
+      }
+      case 'Enter': {
+        if (currentIndex < 0) break;
+        event.preventDefault();
+        activateNode(visibleNodes[currentIndex]);
+        break;
+      }
+      case 'F2': {
+        if (currentIndex < 0 || selection.size > 1) break;
+        event.preventDefault();
+        beginRename(visibleNodes[currentIndex]);
+        break;
+      }
+      case 'Delete': {
+        if (selection.size > 0) {
+          event.preventDefault();
+          requestDelete([...selection].map(parseNodeKey));
+        }
+        break;
+      }
+    }
+  };
+
+  const handleTreeDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (isExternalFileDrag(event)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      setDropTarget(ROOT_DROP_ID);
+      autoScroll(event);
+      return;
+    }
+    if (!canDropOn(null)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropTarget(ROOT_DROP_ID);
+    autoScroll(event);
+  };
+
+  const handleTreeDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (isExternalFileDrag(event)) {
+      const files = Array.from(event.dataTransfer.files ?? []);
+      if (files.length > 0) onImportFiles(files, null);
+      finishDrag();
+      return;
+    }
+    if (dragNodes.length > 0 && canDropOn(null)) {
+      const entries = dragNodes
+        .filter((node) => node.parentId !== null)
+        .map((node) => ({ kind: node.kind, id: node.id }));
+      if (entries.length > 0) onMove(entries, null);
+    }
+    finishDrag();
+  };
+
+  const handleTreeDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (!next || !event.currentTarget.contains(next)) setDropTarget(null);
+  };
+
+  const menuNode = contextMenu?.node ?? null;
+  const menuTargets: EntryRef[] = menuNode
+    ? (selection.has(nodeKey(menuNode.kind, menuNode.id)) && selection.size > 0
+      ? [...selection].map(parseNodeKey)
+      : [{ kind: menuNode.kind, id: menuNode.id }])
+    : [];
+  const isBatchMenu = Boolean(menuNode) && menuTargets.length > 1;
+  const canMoveTargetsToRoot = menuTargets.some((target) => {
+    if (target.kind === 'file') return Boolean(docs.find((doc) => doc.id === target.id)?.parentId);
+    return Boolean(folders.find((folder) => folder.id === target.id)?.parentId);
+  });
+
+  const deletingSummary = useMemo(() => {
+    if (!deleting) return null;
+    const fileIds = new Set(deleting.filter((entry) => entry.kind === 'file').map((entry) => entry.id));
+    const folderIds = new Set(deleting.filter((entry) => entry.kind === 'folder').map((entry) => entry.id));
+    const removedFolderIds = new Set<string>();
+    folderIds.forEach((id) => {
+      if (!folders.some((folder) => folder.id === id)) return;
+      getFolderTreeIds(folders, id).forEach((folderId) => removedFolderIds.add(folderId));
+    });
+    const removedDocIds = new Set<string>();
+    docs.forEach((doc) => {
+      if (fileIds.has(doc.id) || (doc.parentId && removedFolderIds.has(doc.parentId))) {
+        removedDocIds.add(doc.id);
+      }
+    });
+    const selectedFolderCount = [...folderIds].filter((id) => folders.some((folder) => folder.id === id)).length;
+    const selectedFileCount = [...fileIds].filter((id) => docs.some((doc) => doc.id === id)).length;
+    return {
+      childFolderCount: Math.max(0, removedFolderIds.size - selectedFolderCount),
+      childFileCount: Math.max(0, removedDocIds.size - selectedFileCount)
+    };
+  }, [deleting, docs, folders]);
 
   const renderNameEditor = () => {
     if (!editor) return null;
@@ -269,181 +628,245 @@ export function FileExplorer({
     );
   };
 
+  const deletingSingleName = deleting && deleting.length === 1
+    ? (deleting[0].kind === 'file'
+      ? docs.find((doc) => doc.id === deleting[0].id)?.name
+      : folders.find((folder) => folder.id === deleting[0].id)?.name) ?? ''
+    : '';
+  const deletingParts: string[] = [];
+  if (deletingSummary?.childFolderCount) deletingParts.push(`${deletingSummary.childFolderCount} 个文件夹`);
+  if (deletingSummary?.childFileCount) deletingParts.push(`${deletingSummary.childFileCount} 个文件`);
+
   return (
-    <section className="file-explorer" aria-label="文件管理器">
+    <section
+      className={`file-explorer${collapsed ? ' is-collapsed' : ''}`}
+      aria-label="文件管理器"
+      onKeyDown={handleTreeKeyDown}
+    >
       <div className="sidebar-head">
-        <span>文件管理器</span>
+        <button
+          type="button"
+          className="sidebar-head-toggle"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapse}
+        >
+          <IconChevronRight />
+          <span>文件管理器</span>
+        </button>
         <div className="sidebar-head-actions">
-          <button
-            type="button"
-            className="sidebar-icon-btn"
-            title="新建文件"
-            aria-label="新建文件"
-            onClick={() => beginCreate('file', getCreateParent())}
-          >
-            <IconFilePlus width={14} height={14} />
-          </button>
-          <button
-            type="button"
-            className="sidebar-icon-btn"
-            title="新建文件夹"
-            aria-label="新建文件夹"
-            onClick={() => beginCreate('folder', getCreateParent())}
-          >
-            <IconFolderPlus width={14} height={14} />
-          </button>
-          <button
-            type="button"
-            className="sidebar-icon-btn"
-            title="全部折叠"
-            aria-label="全部折叠"
-            onClick={() => setExpanded(new Set())}
-          >
-            <IconCollapse width={14} height={14} />
-          </button>
+          {collapsed ? null : (
+            <>
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                title="新建文件"
+                aria-label="新建文件"
+                onClick={() => beginCreate('file', getCreateParent())}
+              >
+                <IconFilePlus width={14} height={14} />
+              </button>
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                title="新建文件夹"
+                aria-label="新建文件夹"
+                onClick={() => beginCreate('folder', getCreateParent())}
+              >
+                <IconFolderPlus width={14} height={14} />
+              </button>
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                title="全部折叠"
+                aria-label="全部折叠"
+                onClick={() => setExpanded(new Set())}
+              >
+                <IconCollapse width={14} height={14} />
+              </button>
+            </>
+          )}
           <button type="button" className="sidebar-icon-btn" title="收起侧边栏" aria-label="收起侧边栏" onClick={onClose}>
             <IconClose width={14} height={14} />
           </button>
         </div>
       </div>
 
-      <div
-        className={`file-tree-scroll${dropTarget === ROOT_DROP_ID ? ' is-drop-root' : ''}`}
-        onClick={(event) => {
-          if (!(event.target as HTMLElement).closest('.file-tree-row')) {
-            setSelected(null);
-            onClearSelection();
-          }
-        }}
-        onContextMenu={(event) => openContextMenu(event, null)}
-        onDragOver={(event) => {
-          if (!canDropOn(null)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
-          setDropTarget(ROOT_DROP_ID);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (dragNode && canDropOn(null)) onMove(dragNode.kind, dragNode.id, null);
-          finishDrag();
-        }}
-      >
-        <ul className="file-list" role="tree" aria-label="文件和文件夹">
-          {editor?.mode === 'create' && editor.parentId === null ? (
-            <li className="file-tree-entry is-editing" role="treeitem" aria-level={1}>
-              <div className="file-tree-row" style={{ paddingLeft: 6 }}>
-                <span className="file-tree-toggle is-placeholder" />
-                {editor.kind === 'file' ? <IconDoc className="file-tree-kind-icon" /> : <IconFolder className="file-tree-kind-icon" />}
-                {renderNameEditor()}
-              </div>
-            </li>
-          ) : null}
-
-          {visibleNodes.map((node) => {
-            const isRenaming = editor?.mode === 'rename' && editor.kind === node.kind && editor.id === node.id;
-            const isExpanded = node.kind === 'folder' && expanded.has(node.id);
-            const isSelected = selected?.kind === node.kind && selected.id === node.id;
-            return (
-              <li
-                key={`${node.kind}:${node.id}`}
-                className={`file-tree-entry${node.kind === 'file' && node.id === activeId ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`}
-                role="treeitem"
-                aria-level={node.depth + 1}
-                aria-selected={isSelected}
-                aria-expanded={node.kind === 'folder' ? isExpanded : undefined}
+      {collapsed ? null : (
+        <>
+          <div className="file-search">
+            <IconSearch width={13} height={13} />
+            <input
+              ref={searchRef}
+              value={query}
+              placeholder="搜索文件"
+              aria-label="搜索文件"
+              onChange={(event) => changeQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  if (query) changeQuery('');
+                  else event.currentTarget.blur();
+                } else if (event.key === 'ArrowDown' && visibleNodes.length > 0) {
+                  event.preventDefault();
+                  const first = visibleNodes[0];
+                  selectSingle(first);
+                  focusNode(first);
+                } else if (event.key === 'Enter' && searching && visibleNodes.length > 0) {
+                  event.preventDefault();
+                  const first = visibleNodes[0];
+                  activateNode(first);
+                  focusNode(first);
+                }
+              }}
+            />
+            {query ? (
+              <button
+                type="button"
+                className="file-search-clear"
+                title="清空搜索"
+                aria-label="清空搜索"
+                onClick={() => {
+                  changeQuery('');
+                  searchRef.current?.focus();
+                }}
               >
-                <div
-                  className={`file-tree-row${dropTarget === node.id ? ' is-drop-target' : ''}`}
-                  style={{ paddingLeft: 6 + node.depth * 14 }}
-                  draggable={!isRenaming}
-                  onDragStart={(event) => startDrag(event, node)}
-                  onDragEnd={finishDrag}
-                  onDragOver={(event) => dragOverFolder(event, node)}
-                  onDrop={(event) => dropOnFolder(event, node)}
-                  onContextMenu={(event) => openContextMenu(event, node)}
-                >
-                  {node.kind === 'folder' ? (
-                    <button
-                      type="button"
-                      className="file-tree-toggle"
-                      aria-label={isExpanded ? `折叠 ${node.name}` : `展开 ${node.name}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setSelected({ kind: 'folder', id: node.id });
-                        toggleFolder(node.id);
-                      }}
-                    >
-                      {isExpanded ? <IconChevronDown /> : <IconChevronRight />}
-                    </button>
-                  ) : (
-                    <span className="file-tree-toggle is-placeholder" />
-                  )}
+                <IconClose width={12} height={12} />
+              </button>
+            ) : null}
+          </div>
 
-                  {isRenaming ? (
-                    <>
-                      {node.kind === 'file' ? <IconDoc className="file-tree-kind-icon" /> : <IconFolder className="file-tree-kind-icon" />}
-                      {renderNameEditor()}
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="file-item"
-                        title={node.name}
-                        onClick={() => selectNode(node)}
-                        onDoubleClick={() => beginRename(node)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'F2') {
-                            event.preventDefault();
-                            beginRename(node);
-                          } else if (event.key === 'Delete') {
-                            event.preventDefault();
-                            setDeleting(node);
-                          } else if (node.kind === 'folder' && event.key === 'ArrowRight' && !isExpanded) {
-                            event.preventDefault();
-                            toggleFolder(node.id);
-                          } else if (node.kind === 'folder' && event.key === 'ArrowLeft' && isExpanded) {
-                            event.preventDefault();
-                            toggleFolder(node.id);
-                          }
-                        }}
-                      >
-                        {node.kind === 'file' ? (
-                          <IconDoc width={14} height={14} />
-                        ) : isExpanded ? (
-                          <IconFolderOpen width={14} height={14} />
-                        ) : (
-                          <IconFolder width={14} height={14} />
-                        )}
-                        <span>{node.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="file-tree-more"
-                        title="更多操作"
-                        aria-label={`${node.name} 更多操作`}
-                        onClick={(event) => openContextMenu(event, node)}
-                      >
-                        <IconMore width={14} height={14} />
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {editor?.mode === 'create' && editor.parentId === node.id ? (
-                  <div className="file-tree-row file-tree-create-child" style={{ paddingLeft: 20 + node.depth * 14 }}>
+          <div
+            ref={treeRef}
+            className={`file-tree-scroll${dropTarget === ROOT_DROP_ID ? ' is-drop-root' : ''}`}
+            onClick={(event) => {
+              if (!(event.target as HTMLElement).closest('.file-tree-row')) {
+                setSelection(new Set());
+                setCursor(null);
+                setAnchorKey(null);
+                onClearSelection();
+              }
+            }}
+            onContextMenu={(event) => openContextMenu(event, null)}
+            onDragOver={handleTreeDragOver}
+            onDrop={handleTreeDrop}
+            onDragLeave={handleTreeDragLeave}
+          >
+            <ul className="file-list" role="tree" aria-label="文件和文件夹" aria-multiselectable="true">
+              {editor?.mode === 'create' && editor.parentId === null ? (
+                <li className="file-tree-entry is-editing" role="treeitem" aria-level={1}>
+                  <div className="file-tree-row" style={{ paddingLeft: 6 }}>
                     <span className="file-tree-toggle is-placeholder" />
                     {editor.kind === 'file' ? <IconDoc className="file-tree-kind-icon" /> : <IconFolder className="file-tree-kind-icon" />}
                     {renderNameEditor()}
                   </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        {visibleNodes.length === 0 && !editor ? <p className="sidebar-empty">暂无文件</p> : null}
-        {dragNode && canDropOn(null) ? <div className="file-tree-root-hint">移到根目录</div> : null}
-      </div>
+                </li>
+              ) : null}
+
+              {visibleNodes.map((node) => {
+                const key = nodeKey(node.kind, node.id);
+                const isRenaming = editor?.mode === 'rename' && editor.kind === node.kind && editor.id === node.id;
+                const isExpanded = node.kind === 'folder' && (searching || expanded.has(node.id));
+                const isSelected = selection.has(key);
+                return (
+                  <li
+                    key={key}
+                    className={`file-tree-entry${node.kind === 'file' && node.id === activeId ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`}
+                    role="treeitem"
+                    aria-level={node.depth + 1}
+                    aria-selected={isSelected}
+                    aria-expanded={node.kind === 'folder' ? isExpanded : undefined}
+                  >
+                    <div
+                      className={`file-tree-row${dropTarget === node.id && node.kind === 'folder' ? ' is-drop-target' : ''}`}
+                      style={{ paddingLeft: 6 + node.depth * 14 }}
+                      draggable={!isRenaming}
+                      onDragStart={(event) => startDrag(event, node)}
+                      onDragEnd={finishDrag}
+                      onDragOver={(event) => dragOverNode(event, node)}
+                      onDrop={(event) => dropOnNode(event, node)}
+                      onContextMenu={(event) => openContextMenu(event, node)}
+                    >
+                      {node.kind === 'folder' ? (
+                        searching ? (
+                          <span className="file-tree-toggle is-placeholder" />
+                        ) : (
+                          <button
+                            type="button"
+                            className="file-tree-toggle"
+                            aria-label={isExpanded ? `折叠 ${node.name}` : `展开 ${node.name}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelection(new Set([key]));
+                              setAnchorKey(key);
+                              setCursor({ kind: 'folder', id: node.id });
+                              toggleFolder(node.id);
+                            }}
+                          >
+                            {isExpanded ? <IconChevronDown /> : <IconChevronRight />}
+                          </button>
+                        )
+                      ) : (
+                        <span className="file-tree-toggle is-placeholder" />
+                      )}
+
+                      {isRenaming ? (
+                        <>
+                          {node.kind === 'file' ? <IconDoc className="file-tree-kind-icon" /> : <IconFolder className="file-tree-kind-icon" />}
+                          {renderNameEditor()}
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="file-item"
+                            data-node-key={key}
+                            title={node.name}
+                            onClick={(event) => handleNodeClick(event, node)}
+                            onDoubleClick={() => beginRename(node)}
+                          >
+                            {node.kind === 'file' ? (
+                              <IconDoc width={14} height={14} />
+                            ) : isExpanded ? (
+                              <IconFolderOpen width={14} height={14} />
+                            ) : (
+                              <IconFolder width={14} height={14} />
+                            )}
+                            <span>{node.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="file-tree-more"
+                            title="更多操作"
+                            aria-label={`${node.name} 更多操作`}
+                            onClick={(event) => openContextMenu(event, node)}
+                          >
+                            <IconMore width={14} height={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {editor?.mode === 'create' && editor.parentId === node.id ? (
+                      <div className="file-tree-row file-tree-create-child" style={{ paddingLeft: 20 + node.depth * 14 }}>
+                        <span className="file-tree-toggle is-placeholder" />
+                        {editor.kind === 'file' ? <IconDoc className="file-tree-kind-icon" /> : <IconFolder className="file-tree-kind-icon" />}
+                        {renderNameEditor()}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            {visibleNodes.length === 0 && !editor ? (
+              <p className="sidebar-empty">{searching ? '没有匹配的文件' : '暂无文件'}</p>
+            ) : null}
+            {dragNodes.length > 0 && canDropOn(null) ? <div className="file-tree-root-hint">移到根目录</div> : null}
+            {dragNodes.length === 0 && dropTarget === ROOT_DROP_ID ? (
+              <div className="file-tree-root-hint">松开以导入文件</div>
+            ) : null}
+          </div>
+        </>
+      )}
 
       {contextMenu ? createPortal(
         <div
@@ -459,37 +882,22 @@ export function FileExplorer({
             className="file-context-menu"
             role="menu"
             style={{
-              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 190)),
-              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 250))
+              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 208)),
+              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 320))
             }}
             onMouseDown={(event) => event.stopPropagation()}
           >
-            {contextMenu.node?.kind !== 'file' ? (
+            {isBatchMenu ? (
               <>
-                <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('file', contextMenu.node?.id ?? null))}>
-                  <IconFilePlus />新建文件
-                </button>
-                <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('folder', contextMenu.node?.id ?? null))}>
-                  <IconFolderPlus />新建文件夹
-                </button>
-                {contextMenu.node ? <div className="file-context-divider" /> : null}
-              </>
-            ) : null}
-            {contextMenu.node ? (
-              <>
-                <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginRename(contextMenu.node!))}>
-                  <IconPen />重命名
-                </button>
-                {contextMenu.node.parentId ? (
+                <div className="file-context-summary">已选择 {menuTargets.length} 项</div>
+                {canMoveTargetsToRoot ? (
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => runMenuAction(() => {
-                      const node = contextMenu.node!;
-                      onMove(node.kind, node.id, null);
-                    })}
+                    onClick={() => runMenuAction(() => onMove(menuTargets, null))}
                   >
-                    <IconFolder />移到根目录
+                    <IconFolder />
+                    <span className="file-context-label">移到根目录</span>
                   </button>
                 ) : null}
                 <div className="file-context-divider" />
@@ -497,12 +905,94 @@ export function FileExplorer({
                   type="button"
                   role="menuitem"
                   className="is-danger"
-                  onClick={() => runMenuAction(() => setDeleting(contextMenu.node))}
+                  onClick={() => runMenuAction(() => requestDelete(menuTargets))}
                 >
-                  <IconTrash />删除
+                  <IconTrash />
+                  <span className="file-context-label">删除 {menuTargets.length} 项</span>
+                  <span className="file-context-shortcut">Delete</span>
                 </button>
               </>
-            ) : null}
+            ) : (
+              <>
+                {menuNode?.kind !== 'file' ? (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('file', menuNode?.id ?? null))}>
+                      <IconFilePlus />
+                      <span className="file-context-label">新建文件</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('folder', menuNode?.id ?? null))}>
+                      <IconFolderPlus />
+                      <span className="file-context-label">新建文件夹</span>
+                    </button>
+                    {menuNode ? <div className="file-context-divider" /> : null}
+                  </>
+                ) : null}
+
+                {menuNode ? (
+                  <>
+                    {menuNode.kind === 'file' ? (
+                      <>
+                        <button type="button" role="menuitem" onClick={() => runMenuAction(() => onDuplicate(menuNode.id))}>
+                          <IconCopy />
+                          <span className="file-context-label">创建副本</span>
+                        </button>
+                        <button type="button" role="menuitem" onClick={() => runMenuAction(() => onExport(menuNode.id))}>
+                          <IconDownload />
+                          <span className="file-context-label">导出 Markdown</span>
+                        </button>
+                      </>
+                    ) : null}
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => { void copyPath(menuNode); })}>
+                      <IconLink />
+                      <span className="file-context-label">复制路径</span>
+                    </button>
+                    <div className="file-context-divider" />
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginRename(menuNode))}>
+                      <IconPen />
+                      <span className="file-context-label">重命名</span>
+                      <span className="file-context-shortcut">F2</span>
+                    </button>
+                    {menuNode.parentId ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => runMenuAction(() => onMove([{ kind: menuNode.kind, id: menuNode.id }], null))}
+                      >
+                        <IconFolder />
+                        <span className="file-context-label">移到根目录</span>
+                      </button>
+                    ) : null}
+                    <div className="file-context-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="is-danger"
+                      onClick={() => runMenuAction(() => requestDelete([{ kind: menuNode.kind, id: menuNode.id }]))}
+                    >
+                      <IconTrash />
+                      <span className="file-context-label">删除</span>
+                      <span className="file-context-shortcut">Delete</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="file-context-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => runMenuAction(() => setExpanded(new Set(folders.map((folder) => folder.id))))}
+                    >
+                      <IconChevronDown />
+                      <span className="file-context-label">全部展开</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => setExpanded(new Set()))}>
+                      <IconCollapse />
+                      <span className="file-context-label">全部折叠</span>
+                    </button>
+                  </>
+                )}
+              </>
+            )}
           </div>
         </div>,
         document.body
@@ -510,7 +1000,9 @@ export function FileExplorer({
 
       {deleting ? (
         <Dialog
-          title={`删除${deleting.kind === 'file' ? '文件' : '文件夹'}`}
+          title={deleting.length > 1
+            ? `删除 ${deleting.length} 项`
+            : `删除${deleting[0].kind === 'file' ? '文件' : '文件夹'}`}
           titleIcon={<IconTrash width={18} height={18} />}
           width={400}
           onClose={() => setDeleting(null)}
@@ -521,7 +1013,7 @@ export function FileExplorer({
                 type="button"
                 className="btn btn-danger"
                 onClick={() => {
-                  if (onDelete(deleting.kind, deleting.id)) setDeleting(null);
+                  if (onDelete(deleting)) setDeleting(null);
                 }}
               >
                 删除
@@ -530,10 +1022,8 @@ export function FileExplorer({
           }
         >
           <div className="file-delete-message">
-            <p>确定删除「{deleting.name}」吗</p>
-            {deleting.kind === 'folder' && (deletingFileCount > 0 || deletingChildFolderCount > 0) ? (
-              <p>将同时删除其中 {deletingChildFolderCount} 个文件夹和 {deletingFileCount} 个文件</p>
-            ) : null}
+            <p>{deleting.length > 1 ? `确定删除选中的 ${deleting.length} 项吗` : `确定删除「${deletingSingleName}」吗`}</p>
+            {deletingParts.length > 0 ? <p>将同时删除其中 {deletingParts.join(' 和 ')}</p> : null}
             <span>此操作不可撤销</span>
           </div>
         </Dialog>
@@ -578,7 +1068,55 @@ function NameEditor({ value, error, onChange, onCommit, onCancel }: NameEditorPr
   );
 }
 
-function buildVisibleNodes(docs: LocalDoc[], folders: LocalFolder[], expanded: Set<string>): ExplorerNode[] {
+function nodeKey(kind: EntryKind, id: string): string {
+  return `${kind}:${id}`;
+}
+
+function parseNodeKey(key: string): EntryRef {
+  const index = key.indexOf(':');
+  return { kind: key.slice(0, index) as EntryKind, id: key.slice(index + 1) };
+}
+
+function isExternalFileDrag(event: DragEvent<HTMLElement>): boolean {
+  return Array.from(event.dataTransfer.types).includes('Files');
+}
+
+function getFolderPath(folderId: string, folders: LocalFolder[]): string {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const names: string[] = [];
+  const visited = new Set<string>();
+  let current = byId.get(folderId);
+
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    names.unshift(current.name);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return names.join(' / ');
+}
+
+function normalizeDragNodes(nodes: ExplorerNode[], folders: LocalFolder[]): ExplorerNode[] {
+  const folderIds = new Set(nodes.filter((node) => node.kind === 'folder').map((node) => node.id));
+  if (folderIds.size === 0) return nodes;
+
+  const parentById = new Map(folders.map((folder) => [folder.id, folder.parentId]));
+  return nodes.filter((node) => {
+    const visited = new Set<string>();
+    let parentId = node.parentId;
+    while (parentId && !visited.has(parentId)) {
+      if (folderIds.has(parentId)) return false;
+      visited.add(parentId);
+      parentId = parentById.get(parentId) ?? null;
+    }
+    return true;
+  });
+}
+
+function compareNames(left: { name: string }, right: { name: string }) {
+  return left.name.localeCompare(right.name, 'zh-CN', { numeric: true, sensitivity: 'base' });
+}
+
+function groupChildren(docs: LocalDoc[], folders: LocalFolder[]) {
   const folderChildren = new Map<string | null, LocalFolder[]>();
   const docChildren = new Map<string | null, LocalDoc[]>();
 
@@ -593,13 +1131,16 @@ function buildVisibleNodes(docs: LocalDoc[], folders: LocalFolder[], expanded: S
     docChildren.set(doc.parentId, children);
   });
 
-  const compareNames = (left: { name: string }, right: { name: string }) =>
-    left.name.localeCompare(right.name, 'zh-CN', { numeric: true, sensitivity: 'base' });
   folderChildren.forEach((children) => children.sort(compareNames));
   docChildren.forEach((children) => children.sort(compareNames));
+  return { folderChildren, docChildren };
+}
 
+function buildVisibleNodes(docs: LocalDoc[], folders: LocalFolder[], expanded: Set<string>): ExplorerNode[] {
+  const { folderChildren, docChildren } = groupChildren(docs, folders);
   const nodes: ExplorerNode[] = [];
   const visited = new Set<string>();
+
   const walk = (parentId: string | null, depth: number) => {
     folderChildren.get(parentId)?.forEach((folder) => {
       if (visited.has(folder.id)) return;
@@ -614,6 +1155,43 @@ function buildVisibleNodes(docs: LocalDoc[], folders: LocalFolder[], expanded: S
 
   walk(null, 0);
   return nodes;
+}
+
+function buildFilteredNodes(docs: LocalDoc[], folders: LocalFolder[], rawQuery: string): ExplorerNode[] {
+  const query = rawQuery.trim().toLocaleLowerCase();
+  if (!query) return [];
+  const { folderChildren, docChildren } = groupChildren(docs, folders);
+  const matches = (name: string) => name.toLocaleLowerCase().includes(query);
+  const visited = new Set<string>();
+
+  const walk = (parentId: string | null, depth: number, force: boolean): { nodes: ExplorerNode[]; matched: boolean } => {
+    const nodes: ExplorerNode[] = [];
+    let matched = false;
+
+    folderChildren.get(parentId)?.forEach((folder) => {
+      if (visited.has(folder.id)) return;
+      visited.add(folder.id);
+      const selfMatched = matches(folder.name);
+      const subtree = (force || selfMatched) ? walk(folder.id, depth + 1, true) : walk(folder.id, depth + 1, false);
+      if (force || selfMatched || subtree.matched) {
+        nodes.push({ kind: 'folder', id: folder.id, name: folder.name, parentId: folder.parentId, depth });
+        nodes.push(...subtree.nodes);
+        matched = true;
+      }
+    });
+
+    docChildren.get(parentId)?.forEach((doc) => {
+      const selfMatched = matches(doc.name);
+      if (force || selfMatched) {
+        nodes.push({ kind: 'file', id: doc.id, name: doc.name, parentId: doc.parentId, depth });
+        if (selfMatched) matched = true;
+      }
+    });
+
+    return { nodes, matched: force ? true : matched };
+  };
+
+  return walk(null, 0, false).nodes;
 }
 
 function readExpandedFolders(): Set<string> {

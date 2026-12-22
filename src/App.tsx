@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Navigate, Outlet, Route, Routes, useNavigate, useOutletContext } from 'react-router-dom';
 import type { ThemeInfo, ViewMode } from '../shared/types';
 import { workbenchApi } from './lib/workbenchApi';
@@ -8,7 +8,7 @@ import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useMermaid } from './hooks/useMermaid';
 import { useAuthStore, type AccountUser } from './stores/authStore';
 import { DocBar } from './components/DocBar';
-import { EditorPane } from './components/EditorPane';
+import { EditorPane, type EditorPaneHandle } from './components/EditorPane';
 import { EmptyWorkspace } from './components/EmptyWorkspace';
 import { Header } from './components/Header';
 import { LoginDialog } from './components/LoginDialog';
@@ -22,6 +22,7 @@ import {
   createDoc,
   createFolder,
   getAvailableName,
+  getCopyName,
   getDocPath,
   getFolderTreeIds,
   hasEntryNameConflict,
@@ -32,6 +33,7 @@ import {
   saveDocs,
   validateEntryName,
   type EntryKind,
+  type EntryRef,
   type LocalDoc
 } from './lib/localDocs';
 import { useNoticeStore } from './stores/noticeStore';
@@ -105,6 +107,7 @@ function Workbench() {
   const [renderError, setRenderError] = useState('');
   const [copying, setCopying] = useState<CopyKind | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const editorRef = useRef<EditorPaneHandle>(null);
 
   const debouncedMarkdown = useDebouncedValue(markdown, 300);
   const mermaid = useMermaid(markdown);
@@ -208,37 +211,56 @@ function Workbench() {
     };
   }, [debouncedMarkdown, themeId, mermaid.images, activeId]);
 
-  const importsFile = useCallback(
-    async (file: File) => {
-      if (!/\.(md|markdown|txt)$/i.test(file.name)) {
-        notify('请选择 .md / .markdown 文件', 'error');
+  const importFiles = useCallback(
+    async (files: File[], targetParentId?: string | null) => {
+      if (targetParentId && !folders.some((folder) => folder.id === targetParentId)) {
+        notify('目标文件夹不存在', 'error');
         return;
       }
-      const parentId = docs.find((doc) => doc.id === activeId)?.parentId ?? null;
-      if (hasEntryNameConflict(docs, folders, parentId, file.name)) {
-        notify('当前目录已存在同名文件或文件夹', 'error');
-        return;
+      const parentId = targetParentId !== undefined
+        ? targetParentId
+        : docs.find((doc) => doc.id === activeId)?.parentId ?? null;
+      let nextDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+      const current = nextDocs.find((doc) => doc.id === activeId);
+      if (current) saveDoc(current);
+      let lastDoc: LocalDoc | null = null;
+
+      for (const file of files) {
+        if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+          notify(`已跳过 ${file.name}，仅支持 .md / .markdown / .txt 文件`, 'error');
+          continue;
+        }
+        if (hasEntryNameConflict(nextDocs, folders, parentId, file.name)) {
+          notify(`当前目录已存在同名文件「${file.name}」`, 'error');
+          continue;
+        }
+        try {
+          const content = await file.text();
+          const doc = createDoc(file.name, content, parentId);
+          nextDocs = [...nextDocs, doc];
+          saveDoc(doc);
+          lastDoc = doc;
+          notify(`已导入 ${file.name}`, 'success');
+        } catch {
+          notify(`读取 ${file.name} 失败`, 'error');
+        }
       }
 
-      try {
-        const content = await file.text();
-        const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
-        const current = syncedDocs.find((doc) => doc.id === activeId);
-        if (current) saveDoc(current);
-        const doc = createDoc(file.name, content, parentId);
-        const nextDocs = [...syncedDocs, doc];
-        setDocs(nextDocs);
-        setActiveId(doc.id);
-        setMarkdown(content);
-        setFilename(doc.name);
-        saveDoc(doc);
-        saveDocs({ docs: nextDocs, folders, activeId: doc.id });
-        notify(`已导入 ${file.name}`, 'success');
-      } catch {
-        notify('读取文件失败', 'error');
-      }
+      if (!lastDoc) return;
+      setDocs(nextDocs);
+      setActiveId(lastDoc.id);
+      setMarkdown(lastDoc.content);
+      setFilename(lastDoc.name);
+      saveDocs({ docs: nextDocs, folders, activeId: lastDoc.id });
     },
     [notify, docs, folders, activeId, filename, markdown]
+  );
+
+  const importsFile = useCallback(
+    (file: File) => {
+      void importFiles([file]);
+    },
+    [importFiles]
   );
 
   const handleCopy = useCallback(
@@ -369,25 +391,30 @@ function Workbench() {
     return null;
   };
 
-  const deleteEntry = (kind: EntryKind, id: string): boolean => {
-    const removedFolderIds = kind === 'folder' ? getFolderTreeIds(folders, id) : new Set<string>();
-    if (kind === 'file' && !docs.some((doc) => doc.id === id)) return false;
-    if (kind === 'folder' && !folders.some((folder) => folder.id === id)) return false;
+  const deleteEntries = (entries: EntryRef[]): boolean => {
+    const requestedFileIds = new Set(entries.filter((entry) => entry.kind === 'file').map((entry) => entry.id));
+    const requestedFolderIds = new Set(entries.filter((entry) => entry.kind === 'folder').map((entry) => entry.id));
+    const removedFolderIds = new Set<string>();
+    requestedFolderIds.forEach((id) => {
+      if (!folders.some((folder) => folder.id === id)) return;
+      getFolderTreeIds(folders, id).forEach((folderId) => removedFolderIds.add(folderId));
+    });
+    const removedDocIds = new Set<string>();
+    docs.forEach((doc) => {
+      if (requestedFileIds.has(doc.id) || (doc.parentId && removedFolderIds.has(doc.parentId))) {
+        removedDocIds.add(doc.id);
+      }
+    });
+    if (removedDocIds.size === 0 && removedFolderIds.size === 0) return false;
 
-    const removedDocIds = kind === 'file'
-      ? [id]
-      : docs.filter((doc) => doc.parentId && removedFolderIds.has(doc.parentId)).map((doc) => doc.id);
-    const removedIdSet = new Set(removedDocIds);
     const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
     const current = syncedDocs.find((doc) => doc.id === activeId);
-    if (current && activeId && !removedIdSet.has(activeId)) saveDoc(current);
+    if (current && activeId && !removedDocIds.has(activeId)) saveDoc(current);
 
-    const nextDocs = syncedDocs.filter((doc) => !removedIdSet.has(doc.id));
-    const nextFolders = kind === 'folder'
-      ? folders.filter((folder) => !removedFolderIds.has(folder.id))
-      : folders;
+    const nextDocs = syncedDocs.filter((doc) => !removedDocIds.has(doc.id));
+    const nextFolders = folders.filter((folder) => !removedFolderIds.has(folder.id));
     let nextActive: string | null = activeId;
-    if (activeId && removedIdSet.has(activeId)) {
+    if (activeId && removedDocIds.has(activeId)) {
       const nextDoc = nextDocs[0];
       nextActive = nextDoc?.id ?? null;
       setMarkdown(nextDoc?.content ?? '');
@@ -399,44 +426,123 @@ function Workbench() {
     setActiveId(nextActive);
     saveDocs({ docs: nextDocs, folders: nextFolders, activeId: nextActive });
     removedDocIds.forEach(removeDoc);
-    notify(kind === 'file' ? '文件已删除' : '文件夹已删除', 'success');
+    if (entries.length > 1) {
+      notify(`已删除 ${entries.length} 项`, 'success');
+    } else {
+      notify(entries[0]?.kind === 'folder' ? '文件夹已删除' : '文件已删除', 'success');
+    }
     return true;
   };
 
-  const moveEntry = (kind: EntryKind, id: string, parentId: string | null) => {
-    const entry = kind === 'file'
-      ? docs.find((doc) => doc.id === id)
-      : folders.find((folder) => folder.id === id);
-    if (!entry || entry.parentId === parentId) return;
+  const moveEntries = (entries: EntryRef[], parentId: string | null) => {
     if (parentId && !folders.some((folder) => folder.id === parentId)) {
       notify('目标文件夹不存在', 'error');
       return;
     }
-    if (kind === 'folder' && parentId && isFolderInSubtree(folders, parentId, id)) {
-      notify('不能移动到自身或其子文件夹', 'error');
-      return;
-    }
-    if (hasEntryNameConflict(docs, folders, parentId, entry.name, { kind, id })) {
-      notify('目标目录已存在同名文件或文件夹', 'error');
-      return;
+
+    const uniqueEntries = new Map<string, EntryRef>();
+    entries.forEach((entry) => uniqueEntries.set(`${entry.kind}:${entry.id}`, entry));
+    const candidates = [...uniqueEntries.values()].filter((entry) => {
+      const parent = entry.kind === 'file'
+        ? docs.find((doc) => doc.id === entry.id)?.parentId
+        : folders.find((folder) => folder.id === entry.id)?.parentId;
+      return parent !== undefined && parent !== parentId;
+    });
+    if (candidates.length === 0) return;
+
+    const folderEntryIds = new Set(candidates.filter((entry) => entry.kind === 'folder').map((entry) => entry.id));
+    const folderParents = new Map(folders.map((folder) => [folder.id, folder.parentId]));
+    const moved = candidates.filter((entry) => {
+      let cursorParentId = entry.kind === 'file'
+        ? docs.find((doc) => doc.id === entry.id)?.parentId ?? null
+        : folderParents.get(entry.id) ?? null;
+      const visited = new Set<string>();
+      while (cursorParentId && !visited.has(cursorParentId)) {
+        if (folderEntryIds.has(cursorParentId)) return false;
+        visited.add(cursorParentId);
+        cursorParentId = folderParents.get(cursorParentId) ?? null;
+      }
+      return true;
+    });
+    if (moved.length === 0) return;
+
+    for (const entry of moved) {
+      if (entry.kind !== 'folder' || !parentId) continue;
+      if (isFolderInSubtree(folders, parentId, entry.id)) {
+        notify('不能移动到自身或其子文件夹', 'error');
+        return;
+      }
     }
 
-    if (kind === 'file') {
-      const nextDocs = docs.map((doc) => (doc.id === id ? { ...doc, parentId } : doc));
-      setDocs(nextDocs);
-      saveDocs({ docs: nextDocs, folders, activeId });
-    } else {
-      const nextFolders = folders.map((folder) => (folder.id === id ? { ...folder, parentId } : folder));
-      setFolders(nextFolders);
-      saveDocs({ docs, folders: nextFolders, activeId });
+    const movingNames = new Set<string>();
+    for (const entry of moved) {
+      const name = entry.kind === 'file'
+        ? docs.find((doc) => doc.id === entry.id)?.name
+        : folders.find((folder) => folder.id === entry.id)?.name;
+      if (!name) continue;
+      const normalized = name.trim().toLocaleLowerCase();
+      if (movingNames.has(normalized) ||
+        hasEntryNameConflict(docs, folders, parentId, name, { kind: entry.kind, id: entry.id })) {
+        notify('目标目录已存在同名文件或文件夹', 'error');
+        return;
+      }
+      movingNames.add(normalized);
     }
-    notify('已移动', 'success');
+
+    const movedFileIds = new Set(moved.filter((entry) => entry.kind === 'file').map((entry) => entry.id));
+    const movedFolderIds = new Set(moved.filter((entry) => entry.kind === 'folder').map((entry) => entry.id));
+    const nextDocs = movedFileIds.size > 0
+      ? docs.map((doc) => (movedFileIds.has(doc.id) ? { ...doc, parentId } : doc))
+      : docs;
+    const nextFolders = movedFolderIds.size > 0
+      ? folders.map((folder) => (movedFolderIds.has(folder.id) ? { ...folder, parentId } : folder))
+      : folders;
+
+    setDocs(nextDocs);
+    setFolders(nextFolders);
+    saveDocs({ docs: nextDocs, folders: nextFolders, activeId });
+    notify(moved.length > 1 ? `已移动 ${moved.length} 项` : '已移动', 'success');
+  };
+
+  const duplicateDoc = (id: string) => {
+    const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+    const source = syncedDocs.find((doc) => doc.id === id);
+    if (!source) return;
+    const name = getCopyName(source.name, source.parentId, syncedDocs, folders);
+    const copy = createDoc(name, source.content, source.parentId);
+    const nextDocs = [...syncedDocs, copy];
+    const current = syncedDocs.find((doc) => doc.id === activeId);
+    if (current) saveDoc(current);
+    setDocs(nextDocs);
+    setActiveId(copy.id);
+    setMarkdown(copy.content);
+    setFilename(copy.name);
+    saveDoc(copy);
+    saveDocs({ docs: nextDocs, folders, activeId: copy.id });
+    notify('已创建副本', 'success');
+  };
+
+  const exportDoc = (id: string) => {
+    const syncedDocs = syncCurrentDoc(docs, activeId, filename, markdown);
+    const doc = syncedDocs.find((item) => item.id === id);
+    if (!doc) return;
+    const blob = new Blob([doc.content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = /\.(md|markdown|txt)$/i.test(doc.name) ? doc.name : `${doc.name}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    notify(`已导出 ${doc.name}`, 'success');
   };
 
   const jumpToHeading = (index: number) => {
     const screen = document.querySelector('.device-screen');
     const headings = screen?.querySelectorAll('h1,h2,h3,h4,h5,h6');
     headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    editorRef.current?.scrollToHeading(index);
   };
 
   const logout = async () => {
@@ -485,8 +591,14 @@ function Workbench() {
             onClearSelection={clearActiveDoc}
             onCreate={createEntry}
             onRename={renameEntry}
-            onDelete={deleteEntry}
-            onMove={moveEntry}
+            onDelete={deleteEntries}
+            onMove={moveEntries}
+            onDuplicate={duplicateDoc}
+            onExport={exportDoc}
+            onImportFiles={(files, parentId) => {
+              void importFiles(files, parentId);
+            }}
+            notify={notify}
             onJump={jumpToHeading}
             onClose={() => setSidebarOpen(false)}
           />
@@ -509,7 +621,7 @@ function Workbench() {
             {hasActiveDoc ? (
               <>
                 {view !== 'preview' ? (
-                  <EditorPane value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
+                  <EditorPane ref={editorRef} value={markdown} onChange={setMarkdown} onImportFile={importsFile} />
                 ) : null}
 
                 {view !== 'focus' ? (
