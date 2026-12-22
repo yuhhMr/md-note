@@ -712,7 +712,7 @@ function Workbench() {
                 <ScrollRail mode={view} device={mode} />
               </>
             ) : (
-              <EmptyWorkspace onCreate={createRootDoc} onImportFile={importsFile} />
+              <EmptyWorkspace onCreate={createRootDoc} onImportFile={importsFile} notify={notify} />
             )}
           </main>
         </div>

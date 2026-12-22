@@ -45,7 +45,7 @@ npm start       # 以 Node 运行 dist/server/index.js
 
 ## 环境变量
 
-开发环境读取 `.env.dev`，生产构建与运行读取 `.env.prod`；也可参考 `.env.example` 配置进程环境变量。
+开发环境读取 `.env.dev`，生产构建与运行读取 `.env.prod`；也可直接通过进程环境变量配置。
 
 | 变量 | 说明 |
 | --- | --- |

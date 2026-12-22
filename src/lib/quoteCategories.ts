@@ -10,3 +10,13 @@
 export const QUOTE_TAGS = ['情', '景', '志', '意气', '文章', '哲思'] as const;
 
 export type QuoteTag = (typeof QUOTE_TAGS)[number];
+
+/** 首页名句推荐的分类偏好权重：更偏向写情、写景、写志。 */
+export const QUOTE_TAG_WEIGHTS: Record<QuoteTag, number> = {
+  情: 1.35,
+  景: 1.3,
+  志: 1.15,
+  意气: 0.95,
+  文章: 0.8,
+  哲思: 0.85
+};

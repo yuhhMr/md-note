@@ -6,6 +6,7 @@ import { workbenchApi } from '../lib/workbenchApi';
 
 export interface AccountUser {
   userId?: number | null;
+  openid?: string;
   nickname: string;
   avatar: string;
   username?: string;
@@ -60,7 +61,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   completeWechatLogin: (user) => {
     clearPlatformToken();
-    set({ user: { nickname: user.nickname, avatar: user.avatar, source: 'wechat' } });
+    set({ user: { nickname: user.nickname, avatar: user.avatar, openid: user.openid, source: 'wechat' } });
   },
 
   completePlatformLogin: async (token) => {
