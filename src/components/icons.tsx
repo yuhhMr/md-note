@@ -330,6 +330,26 @@ export function IconCheck(props: IconProps) {
   );
 }
 
+export function IconAlert(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="12" y1="7.5" x2="12" y2="12.5" />
+      <line x1="12" y1="16.5" x2="12.01" y2="16.5" />
+    </Svg>
+  );
+}
+
+export function IconInfo(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="12" y1="11" x2="12" y2="16" />
+      <line x1="12" y1="7.5" x2="12.01" y2="7.5" />
+    </Svg>
+  );
+}
+
 export function IconHtml(props: IconProps) {
   return (
     <Svg {...props}>
