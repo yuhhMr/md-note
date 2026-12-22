@@ -10,6 +10,7 @@ interface HeaderProps {
   themeId: string;
   follow: boolean;
   user: AccountUser | null;
+  notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onThemeChange: (id: string) => void;
   onToggleFollow: (follow: boolean) => void;
   onOpenLogin: () => void;
@@ -22,6 +23,7 @@ export function Header({
   themeId,
   follow,
   user,
+  notify,
   onThemeChange,
   onToggleFollow,
   onOpenLogin,
@@ -55,7 +57,7 @@ export function Header({
       {user ? (
         <div className="account-area">
           <NoticeMenu />
-          <AccountMenu user={user} onOpenSettings={onOpenSettings} onLogout={onLogout} />
+          <AccountMenu user={user} notify={notify} onOpenSettings={onOpenSettings} onLogout={onLogout} />
         </div>
       ) : (
         <button type="button" className="btn btn-account" onClick={onOpenLogin} title="登录墨笺账号，解锁更多 API 能力">

@@ -38,6 +38,7 @@ import {
   IconLink,
   IconMore,
   IconPen,
+  IconSave,
   IconSearch,
   IconTrash
 } from './icons';
@@ -57,6 +58,7 @@ interface FileExplorerProps {
   onDuplicate: (id: string) => void;
   onExport: (id: string) => void;
   onImportFiles: (files: File[], parentId: string | null) => void;
+  onSave: (id: string) => void;
   onCloseDocument: () => void;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -102,6 +104,7 @@ export function FileExplorer({
   onDuplicate,
   onExport,
   onImportFiles,
+  onSave,
   onCloseDocument,
   notify
 }: FileExplorerProps) {
@@ -995,7 +998,7 @@ export function FileExplorer({
             role="menu"
             style={{
               left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 214)),
-              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 360))
+              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 420))
             }}
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -1057,6 +1060,35 @@ export function FileExplorer({
                   </>
                 ) : null}
 
+                {menuNode.kind === 'file' ? (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => onSelect(menuNode.id))}>
+                      <IconFolderOpen />
+                      <span className="file-context-label">打开</span>
+                      <span className="file-context-shortcut">Enter</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => onSave(menuNode.id))}>
+                      <IconSave />
+                      <span className="file-context-label">保存</span>
+                      {menuNode.id === activeId ? <span className="file-context-shortcut">Ctrl S</span> : null}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={menuNode.id === activeId ? undefined : 'is-disabled'}
+                      aria-disabled={menuNode.id !== activeId}
+                      onClick={() => {
+                        if (menuNode.id === activeId) runMenuAction(onCloseDocument);
+                      }}
+                    >
+                      <IconClose />
+                      <span className="file-context-label">关闭</span>
+                      {menuNode.id === activeId ? null : <span className="file-context-shortcut">未打开</span>}
+                    </button>
+                    <div className="file-context-divider" />
+                  </>
+                ) : null}
+
                 <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginRename(menuNode))}>
                   <IconPen />
                   <span className="file-context-label">重命名</span>
@@ -1090,16 +1122,6 @@ export function FileExplorer({
                     <IconFolder />
                     <span className="file-context-label">移到根目录</span>
                   </button>
-                ) : null}
-
-                {menuNode.kind === 'file' && menuNode.id === activeId ? (
-                  <>
-                    <div className="file-context-divider" />
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(onCloseDocument)}>
-                      <IconClose />
-                      <span className="file-context-label">关闭文件</span>
-                    </button>
-                  </>
                 ) : null}
 
                 <div className="file-context-divider" />

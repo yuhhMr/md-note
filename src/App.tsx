@@ -112,6 +112,7 @@ function Workbench() {
   const [copying, setCopying] = useState<CopyKind | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const editorRef = useRef<EditorPaneHandle>(null);
+  const saveFailedRef = useRef(false);
 
   const debouncedMarkdown = useDebouncedValue(markdown, 300);
   const mermaid = useMermaid(markdown);
@@ -125,6 +126,40 @@ function Workbench() {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 2800);
   }, []);
+
+  const saveCurrentDoc = useCallback((): boolean => {
+    if (!activeId) return true;
+    const current = docs.find((doc) => doc.id === activeId);
+    if (!current) return false;
+    if (current.name === filename && current.content === markdown) return true;
+
+    const updated = { ...current, name: filename, content: markdown, updatedAt: Date.now() };
+    const nextDocs = docs.map((doc) => (doc.id === activeId ? updated : doc));
+    const saved = saveDoc(updated) && saveDocs({ docs: nextDocs, folders, activeId });
+    if (!saved) return false;
+    setDocs(nextDocs);
+    return true;
+  }, [activeId, docs, filename, folders, markdown]);
+
+  const saveDocEntry = useCallback((id: string): boolean => {
+    if (id === activeId) return saveCurrentDoc();
+    const target = docs.find((doc) => doc.id === id);
+    if (!target) return false;
+    return saveDoc(target) && saveDocs({ docs, folders, activeId });
+  }, [activeId, docs, folders, saveCurrentDoc]);
+
+  const handleSaveEntry = useCallback((id: string) => {
+    if (saveDocEntry(id)) {
+      saveFailedRef.current = false;
+      notify('已保存', 'success');
+    } else {
+      notify('保存失败，请检查浏览器存储空间', 'error');
+    }
+  }, [notify, saveDocEntry]);
+
+  const handleSave = useCallback(() => {
+    if (activeId) handleSaveEntry(activeId);
+  }, [activeId, handleSaveEntry]);
 
   useEffect(() => {
     workbenchApi
@@ -157,21 +192,42 @@ function Workbench() {
     return () => window.clearTimeout(timer);
   }, [markdown, themeId, mode, follow, view, sidebarOpen]);
 
-  // 仅写入当前正文和轻量索引，避免文档增多后重复序列化所有内容。
+  // 自动保存当前正文和轻量索引，避免文档增多后重复序列化所有内容。
   useEffect(() => {
+    if (!activeId) return;
+    const current = docs.find((doc) => doc.id === activeId);
+    if (!current || (current.name === filename && current.content === markdown)) return;
+
     const timer = window.setTimeout(() => {
-      const current = docs.find((doc) => doc.id === activeId);
-      if (!current || (current.name === filename && current.content === markdown)) return;
-      const updated = { ...current, name: filename, content: markdown, updatedAt: Date.now() };
-      saveDoc(updated);
-      saveDocs({
-        docs: docs.map((doc) => (doc.id === activeId ? updated : doc)),
-        folders,
-        activeId
-      });
+      if (saveCurrentDoc()) {
+        saveFailedRef.current = false;
+        return;
+      }
+      if (!saveFailedRef.current) {
+        saveFailedRef.current = true;
+        notify('保存失败，请检查浏览器存储空间', 'error');
+      }
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [markdown, filename, activeId, docs, folders]);
+  }, [activeId, docs, filename, markdown, notify, saveCurrentDoc]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!activeId || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      handleSave();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeId, handleSave]);
+
+  useEffect(() => {
+    const flush = () => {
+      saveCurrentDoc();
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [saveCurrentDoc]);
 
   // 预览渲染：mermaid 图片就绪后会重新触发
   useEffect(() => {
@@ -294,11 +350,12 @@ function Workbench() {
   const defaultTitle = useMemo(() => extractTitle(markdown), [markdown]);
 
   const outline = useMemo<OutlineItem[]>(() => parseOutline(markdown), [markdown]);
-  const activeFilePath = useMemo(() => {
-    const doc = docs.find((item) => item.id === activeId);
-    return doc ? getDocPath({ ...doc, name: filename }, folders) : filename;
-  }, [docs, folders, activeId, filename]);
-  const hasActiveDoc = docs.some((doc) => doc.id === activeId);
+  const activeDoc = useMemo(() => docs.find((item) => item.id === activeId), [docs, activeId]);
+  const activeFilePath = useMemo(
+    () => (activeDoc ? getDocPath({ ...activeDoc, name: filename }, folders) : filename),
+    [activeDoc, folders, filename]
+  );
+  const hasActiveDoc = Boolean(activeDoc);
 
   const switchDoc = (id: string) => {
     if (id === activeId) return;
@@ -583,6 +640,7 @@ function Workbench() {
         themeId={themeId}
         follow={follow}
         user={user}
+        notify={notify}
         onThemeChange={setThemeId}
         onToggleFollow={setFollow}
         onOpenLogin={() => {
@@ -610,6 +668,7 @@ function Workbench() {
             onImportFiles={(files, parentId) => {
               void importFiles(files, parentId);
             }}
+            onSave={handleSaveEntry}
             onCloseDocument={clearActiveDoc}
             notify={notify}
             onJump={jumpToHeading}

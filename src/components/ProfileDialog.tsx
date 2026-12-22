@@ -9,19 +9,17 @@ import { UserAvatar } from './UserAvatar';
 
 interface ProfileDialogProps {
   user: AccountUser;
+  notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
 }
 
-type Tip = { type: 'ok' | 'error'; text: string } | null;
-
 /** 个人资料：头像上传、昵称/邮箱/手机修改、修改密码入口。 */
-export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
+export function ProfileDialog({ user, notify, onClose }: ProfileDialogProps) {
   const updateUser = useAuthStore((state) => state.updateUser);
   const [profile, setProfile] = useState<PlatformProfile | null>(null);
   const [loading, setLoading] = useState(Boolean(user.userId));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [tip, setTip] = useState<Tip>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const editable = Boolean(user.userId);
@@ -31,39 +29,37 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
     platformUserApi
       .getProfile(user.userId)
       .then(setProfile)
-      .catch((cause: unknown) => setTip({ type: 'error', text: messageOf(cause) }))
+      .catch((cause: unknown) => notify(messageOf(cause), 'error'))
       .finally(() => setLoading(false));
-  }, [user.userId]);
+  }, [notify, user.userId]);
 
   const patchProfile = (patch: Partial<PlatformProfile>) => {
     setProfile((current) => (current ? { ...current, ...patch } : current));
-    setTip(null);
   };
 
   const uploadAvatar = async (file: File) => {
     if (!profile) {
-      setTip({ type: 'error', text: '资料尚未加载，暂时无法更新头像。' });
+      notify('资料尚未加载，暂时无法更新头像', 'error');
       return;
     }
     if (!file.type.startsWith('image/')) {
-      setTip({ type: 'error', text: '请选择图片文件（png / jpg / webp）。' });
+      notify('请选择图片文件（png / jpg / webp）', 'error');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setTip({ type: 'error', text: '头像大小不能超过 2MB。' });
+      notify('头像大小不能超过 2MB', 'error');
       return;
     }
 
     setUploading(true);
-    setTip(null);
     try {
       const path = await platformUserApi.uploadAvatar(file);
       await platformUserApi.updateProfile({ ...profile, avatar: path });
       patchProfile({ avatar: path });
       updateUser({ avatar: path });
-      setTip({ type: 'ok', text: '头像已更新。' });
+      notify('头像已更新', 'success');
     } catch (cause) {
-      setTip({ type: 'error', text: messageOf(cause) });
+      notify(messageOf(cause), 'error');
     } finally {
       setUploading(false);
     }
@@ -73,23 +69,23 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
     if (!profile) return;
     const nickname = profile.nickname.trim();
     if (!nickname) {
-      setTip({ type: 'error', text: '昵称不能为空。' });
+      notify('昵称不能为空', 'error');
       return;
     }
     if (profile.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) {
-      setTip({ type: 'error', text: '邮箱格式不正确。' });
+      notify('邮箱格式不正确', 'error');
       return;
     }
 
     setSaving(true);
-    setTip(null);
     try {
       await platformUserApi.updateProfile({ ...profile, nickname });
       patchProfile({ nickname });
       updateUser({ nickname });
-      setTip({ type: 'ok', text: '资料已保存。' });
+      notify('资料已保存', 'success');
+      onClose();
     } catch (cause) {
-      setTip({ type: 'error', text: messageOf(cause) });
+      notify(messageOf(cause), 'error');
     } finally {
       setSaving(false);
     }
@@ -109,7 +105,7 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
                 修改密码
               </button>
               <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !profile}>
-                {saving ? '保存中…' : '保存修改'}
+                {saving ? '保存中…' : '保存'}
               </button>
             </>
           ) : undefined
@@ -176,8 +172,6 @@ export function ProfileDialog({ user, onClose }: ProfileDialogProps) {
             </div>
           </dl>
         )}
-
-        {tip ? <p className={`profile-tip is-${tip.type}`}>{tip.text}</p> : null}
       </Dialog>
 
       {passwordOpen && user.userId ? (

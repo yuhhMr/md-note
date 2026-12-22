@@ -9,12 +9,13 @@ import { UserAvatar } from './UserAvatar';
 
 interface AccountMenuProps {
   user: AccountUser;
+  notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onOpenSettings: () => void;
   onLogout: () => void;
 }
 
 /** 右上角账号区：头像 + 昵称下拉，含个人资料、设置与退出登录。 */
-export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps) {
+export function AccountMenu({ user, notify, onOpenSettings, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
@@ -121,7 +122,7 @@ export function AccountMenu({ user, onOpenSettings, onLogout }: AccountMenuProps
         </div>
       ) : null}
 
-      {profileOpen ? <ProfileDialog user={user} onClose={() => setProfileOpen(false)} /> : null}
+      {profileOpen ? <ProfileDialog user={user} notify={notify} onClose={() => setProfileOpen(false)} /> : null}
 
       {cloudSyncOpen ? <CloudSyncDialog onClose={() => setCloudSyncOpen(false)} /> : null}
 

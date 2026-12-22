@@ -23,6 +23,7 @@ interface SidebarProps {
   onDuplicate: (id: string) => void;
   onExport: (id: string) => void;
   onImportFiles: (files: File[], parentId: string | null) => void;
+  onSave: (id: string) => void;
   onCloseDocument: () => void;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onJump: (index: number) => void;
@@ -50,6 +51,7 @@ export function Sidebar({
   onDuplicate,
   onExport,
   onImportFiles,
+  onSave,
   onCloseDocument,
   notify,
   onJump
@@ -85,6 +87,7 @@ export function Sidebar({
         onDuplicate={onDuplicate}
         onExport={onExport}
         onImportFiles={onImportFiles}
+        onSave={onSave}
         onCloseDocument={onCloseDocument}
         notify={notify}
       />

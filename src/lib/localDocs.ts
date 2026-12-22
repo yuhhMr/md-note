@@ -61,7 +61,7 @@ export function loadDocs(seedContent: string): DocsState {
   return { docs: [doc], folders: [], activeId: doc.id };
 }
 
-export function saveDocs(state: DocsState): void {
+export function saveDocs(state: DocsState): boolean {
   const stored: StoredDocsState = {
     ...state,
     docs: state.docs.map(({ content: _content, ...doc }) => doc)
@@ -69,16 +69,20 @@ export function saveDocs(state: DocsState): void {
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    return true;
   } catch {
     // 隐私模式下写入失败，本次会话仍可继续编辑。
+    return false;
   }
 }
 
-export function saveDoc(doc: LocalDoc): void {
+export function saveDoc(doc: LocalDoc): boolean {
   try {
     localStorage.setItem(DOC_CONTENT_PREFIX + doc.id, doc.content);
+    return true;
   } catch {
     // 存储空间不足时保留内存中的内容，不打断编辑。
+    return false;
   }
 }
 
