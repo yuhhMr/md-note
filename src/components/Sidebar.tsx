@@ -26,7 +26,6 @@ interface SidebarProps {
   onCloseDocument: () => void;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onJump: (index: number) => void;
-  onClose: () => void;
 }
 
 interface CollapsedSections {
@@ -53,8 +52,7 @@ export function Sidebar({
   onImportFiles,
   onCloseDocument,
   notify,
-  onJump,
-  onClose
+  onJump
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<CollapsedSections>(readCollapsedSections);
 
@@ -89,7 +87,6 @@ export function Sidebar({
         onImportFiles={onImportFiles}
         onCloseDocument={onCloseDocument}
         notify={notify}
-        onClose={onClose}
       />
 
       <section className={`outline-panel${collapsed.outline ? ' is-collapsed' : ''}`} aria-label="大纲">

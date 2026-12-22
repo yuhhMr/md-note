@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent
 } from 'react';
@@ -58,7 +59,6 @@ interface FileExplorerProps {
   onImportFiles: (files: File[], parentId: string | null) => void;
   onCloseDocument: () => void;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
-  onClose: () => void;
 }
 
 interface ExplorerNode {
@@ -103,8 +103,7 @@ export function FileExplorer({
   onExport,
   onImportFiles,
   onCloseDocument,
-  notify,
-  onClose
+  notify
 }: FileExplorerProps) {
   const {
     expanded,
@@ -126,6 +125,7 @@ export function FileExplorer({
     activeId ? nodeKey('file', activeId) : null
   );
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editorError, setEditorError] = useState('');
   const [dragNodes, setDragNodes] = useState<ExplorerNode[]>([]);
@@ -136,6 +136,24 @@ export function FileExplorer({
 
   const treeRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const blurTimerRef = useRef<number | null>(null);
+  const focusSearchOnOpenRef = useRef(false);
+
+  const clearBlurTimer = () => {
+    if (blurTimerRef.current === null) return;
+    window.clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = null;
+  };
+
+  useEffect(() => {
+    if (!searchOpen || collapsed || !focusSearchOnOpenRef.current) return;
+    focusSearchOnOpenRef.current = false;
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  }, [searchOpen, collapsed]);
+
+  useEffect(() => clearBlurTimer, []);
 
   const showTooltip = (event: ReactMouseEvent<HTMLElement>, text: string) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -331,6 +349,37 @@ export function FileExplorer({
     setAnchorKey(null);
   };
 
+  const openSearch = () => {
+    clearBlurTimer();
+    if (collapsed) onToggleCollapse();
+    if (!searchOpen) {
+      focusSearchOnOpenRef.current = true;
+      setSearchOpen(true);
+    } else {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+  };
+
+  const closeSearch = () => {
+    clearBlurTimer();
+    focusSearchOnOpenRef.current = false;
+    if (query) changeQuery('');
+    setSearchOpen(false);
+  };
+
+  const handleSearchBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const nextTarget = event.relatedTarget as Node | null;
+    if (nextTarget && searchBoxRef.current?.contains(nextTarget)) return;
+    clearBlurTimer();
+    // 略微延迟关闭，确保点击搜索结果时 click 先完成，再收起并恢复完整列表。
+    blurTimerRef.current = window.setTimeout(() => {
+      blurTimerRef.current = null;
+      if (searchBoxRef.current?.contains(document.activeElement)) return;
+      closeSearch();
+    }, 100);
+  };
+
   const canDropOn = (targetParentId: string | null): boolean => {
     if (dragNodes.length === 0) return false;
     if (targetParentId && invalidDropFolderIds?.has(targetParentId)) return false;
@@ -455,8 +504,7 @@ export function FileExplorer({
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
       event.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
+      openSearch();
       return;
     }
 
@@ -671,7 +719,10 @@ export function FileExplorer({
           aria-expanded={!collapsed}
           onMouseEnter={(event) => showTooltip(event, collapsed ? '展开文件管理器' : '收起文件管理器')}
           onMouseLeave={hideTooltip}
-          onClick={onToggleCollapse}
+          onClick={() => {
+            if (!collapsed) closeSearch();
+            onToggleCollapse();
+          }}
         >
           <IconChevronRight />
           <span>文件管理器</span>
@@ -724,62 +775,69 @@ export function FileExplorer({
           )}
           <button
             type="button"
-            className="sidebar-icon-btn"
-            aria-label="收起侧边栏"
-            onMouseEnter={(event) => showTooltip(event, '收起侧边栏')}
+            className={`sidebar-icon-btn${searchOpen ? ' is-active' : ''}`}
+            aria-label="搜索文件"
+            aria-pressed={searchOpen}
+            onMouseEnter={(event) => showTooltip(event, '搜索文件')}
             onMouseLeave={hideTooltip}
-            onClick={onClose}
+            onClick={() => {
+              hideTooltip();
+              if (searchOpen) closeSearch();
+              else openSearch();
+            }}
           >
-            <IconClose width={14} height={14} />
+            <IconSearch width={14} height={14} />
           </button>
         </div>
       </div>
 
+      {!collapsed && searchOpen ? (
+        <div className="file-search" ref={searchBoxRef} onBlur={handleSearchBlur}>
+          <IconSearch width={13} height={13} />
+          <input
+            ref={searchRef}
+            value={query}
+            placeholder="搜索文件"
+            aria-label="搜索文件"
+            onChange={(event) => changeQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                if (query) changeQuery('');
+                else closeSearch();
+              } else if (event.key === 'ArrowDown' && visibleNodes.length > 0) {
+                event.preventDefault();
+                const first = visibleNodes[0];
+                selectSingle(first);
+                focusNode(first);
+              } else if (event.key === 'Enter' && searching && visibleNodes.length > 0) {
+                event.preventDefault();
+                const first = visibleNodes[0];
+                activateNode(first);
+                focusNode(first);
+              }
+            }}
+          />
+          {query ? (
+            <button
+              type="button"
+              className="file-search-clear"
+              aria-label="清空搜索"
+              onMouseEnter={(event) => showTooltip(event, '清空搜索')}
+              onMouseLeave={hideTooltip}
+              onClick={() => {
+                changeQuery('');
+                searchRef.current?.focus();
+              }}
+            >
+              <IconClose width={12} height={12} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {collapsed ? null : (
         <>
-          <div className="file-search">
-            <IconSearch width={13} height={13} />
-            <input
-              ref={searchRef}
-              value={query}
-              placeholder="搜索文件"
-              aria-label="搜索文件"
-              onChange={(event) => changeQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  if (query) changeQuery('');
-                  else event.currentTarget.blur();
-                } else if (event.key === 'ArrowDown' && visibleNodes.length > 0) {
-                  event.preventDefault();
-                  const first = visibleNodes[0];
-                  selectSingle(first);
-                  focusNode(first);
-                } else if (event.key === 'Enter' && searching && visibleNodes.length > 0) {
-                  event.preventDefault();
-                  const first = visibleNodes[0];
-                  activateNode(first);
-                  focusNode(first);
-                }
-              }}
-            />
-            {query ? (
-              <button
-                type="button"
-                className="file-search-clear"
-                aria-label="清空搜索"
-                onMouseEnter={(event) => showTooltip(event, '清空搜索')}
-                onMouseLeave={hideTooltip}
-                onClick={() => {
-                  changeQuery('');
-                  searchRef.current?.focus();
-                }}
-              >
-                <IconClose width={12} height={12} />
-              </button>
-            ) : null}
-          </div>
-
           <div
             ref={treeRef}
             className={`file-tree-scroll${dropTarget === ROOT_DROP_ID ? ' is-drop-root' : ''}`}

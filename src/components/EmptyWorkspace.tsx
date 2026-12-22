@@ -46,7 +46,8 @@ export function EmptyWorkspace({ onCreate, onImportFile }: EmptyWorkspaceProps) 
           <span className="empty-ink-dot" />
         </div>
 
-        <h1>从一篇文档开始</h1>
+        <h1>文章本天成，妙手偶得之</h1>
+        <p className="empty-workspace-poem-source">陆游《文章》</p>
 
         <div className="empty-workspace-actions">
           <button type="button" className="btn btn-primary" onClick={onCreate}>

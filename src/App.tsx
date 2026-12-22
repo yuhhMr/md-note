@@ -613,7 +613,6 @@ function Workbench() {
             onCloseDocument={clearActiveDoc}
             notify={notify}
             onJump={jumpToHeading}
-            onClose={() => setSidebarOpen(false)}
           />
         ) : null}
 

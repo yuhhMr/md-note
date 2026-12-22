@@ -39,7 +39,8 @@ export function DocBar({
         <button
           type="button"
           className={`doc-sidebar-btn${sidebarOpen ? ' is-active' : ''}`}
-          title={sidebarOpen ? '收缩' : '展开'}
+          data-tooltip={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
+          aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
           aria-pressed={sidebarOpen}
           onClick={onToggleSidebar}
         >
