@@ -46,9 +46,7 @@ export function EmptyWorkspace({ onCreate, onImportFile }: EmptyWorkspaceProps) 
           <span className="empty-ink-dot" />
         </div>
 
-        <span className="empty-workspace-eyebrow">墨笺 · Markdown 工作台</span>
         <h1>从一篇文档开始</h1>
-        <p>新建空白文档，或导入已有 Markdown 继续书写</p>
 
         <div className="empty-workspace-actions">
           <button type="button" className="btn btn-primary" onClick={onCreate}>
@@ -72,9 +70,7 @@ export function EmptyWorkspace({ onCreate, onImportFile }: EmptyWorkspaceProps) 
         </div>
 
         <div className="empty-workspace-hints">
-          <span>支持 .md、.markdown、.txt</span>
-          <span className="empty-hint-divider" />
-          <span>{dragging ? '松开即可导入' : '也可以将文件拖到这里'}</span>
+          <span>支持 .md、.txt 或拖入文件</span>
         </div>
       </div>
     </section>

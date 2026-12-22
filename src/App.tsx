@@ -598,6 +598,7 @@ function Workbench() {
             onImportFiles={(files, parentId) => {
               void importFiles(files, parentId);
             }}
+            onCloseDocument={clearActiveDoc}
             notify={notify}
             onJump={jumpToHeading}
             onClose={() => setSidebarOpen(false)}

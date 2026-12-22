@@ -94,7 +94,8 @@ textarea {
    弹窗通过 portal 挂到 body，因此在遮罩上同步同一组变量。 */
 .app[data-scheme="dark"],
 .dialog-mask[data-scheme="dark"],
-.file-context-layer[data-scheme="dark"] {
+.file-context-layer[data-scheme="dark"],
+.file-tooltip[data-scheme="dark"] {
   --ink: #ece7dc;
   --ink-2: #c9c2b5;
   --muted: #8d867b;
@@ -1625,6 +1626,36 @@ textarea {
   overflow: auto;
   border: 1px solid transparent;
   border-radius: 7px;
+  overscroll-behavior: contain;
+}
+
+/* 侧边栏滚动条与文档区保持一致：细轨道、圆角滑块、降低存在感 */
+.file-tree-scroll,
+.outline-list {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
+}
+
+.file-tree-scroll::-webkit-scrollbar,
+.outline-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.file-tree-scroll::-webkit-scrollbar-track,
+.outline-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.file-tree-scroll::-webkit-scrollbar-thumb,
+.outline-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.file-tree-scroll::-webkit-scrollbar-thumb:hover,
+.outline-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink) 38%, transparent);
 }
 
 .file-tree-scroll.is-drop-root {
@@ -1656,6 +1687,14 @@ textarea {
 .file-tree-entry:hover > .file-tree-row,
 .file-tree-entry.is-selected > .file-tree-row {
   background: var(--paper);
+}
+
+.file-tree-entry:hover > .file-tree-row .file-item {
+  color: var(--ink);
+}
+
+.file-tree-entry:hover > .file-tree-row .file-item svg {
+  color: var(--ink-2);
 }
 
 .file-tree-entry.is-active > .file-tree-row {
@@ -1715,6 +1754,7 @@ textarea {
   font-size: 12px;
   text-align: left;
   cursor: pointer;
+  transition: color 120ms ease;
 }
 
 .file-item:focus-visible {
@@ -1722,9 +1762,14 @@ textarea {
   outline-offset: -2px;
 }
 
-.file-tree-entry.is-active .file-item {
+.file-tree-entry.is-active .file-item,
+.file-tree-entry.is-active:hover > .file-tree-row .file-item {
   color: var(--accent-strong);
   font-weight: 600;
+}
+
+.file-tree-entry.is-active .file-item svg {
+  color: var(--accent);
 }
 
 .file-item svg,
@@ -1740,6 +1785,8 @@ textarea {
 }
 
 .file-item span {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1758,9 +1805,12 @@ textarea {
   color: var(--muted);
   opacity: 0;
   cursor: pointer;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
 }
 
 .file-tree-row:hover .file-tree-more,
+.file-tree-row:focus-within .file-tree-more,
+.file-tree-entry.is-active > .file-tree-row .file-tree-more,
 .file-tree-more:focus-visible {
   opacity: 1;
 }
@@ -1824,23 +1874,23 @@ textarea {
 
 .file-context-menu {
   position: fixed;
-  width: 200px;
-  padding: 5px;
+  width: 204px;
+  padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--card);
-  box-shadow: 0 14px 36px rgba(34, 27, 20, 0.16);
+  box-shadow: 0 16px 40px -12px rgba(34, 27, 20, 0.28), 0 2px 8px rgba(34, 27, 20, 0.08);
+  animation: file-menu-pop 120ms ease-out;
 }
 
 .file-context-summary {
-  padding: 5px 9px 4px;
+  padding: 4px 10px 6px;
   color: var(--muted);
   font-size: 10.5px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 
 .file-context-label {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1848,32 +1898,37 @@ textarea {
 }
 
 .file-context-shortcut {
-  flex: none;
+  justify-self: end;
   color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.02em;
 }
 
 .file-context-menu button {
-  display: flex;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  column-gap: 9px;
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ink-2);
   font-size: 12px;
+  line-height: 1;
   text-align: left;
   cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .file-context-menu button svg {
+  justify-self: center;
   width: 14px;
   height: 14px;
   color: var(--muted);
+  transition: color 120ms ease;
 }
 
 .file-context-menu button:hover {
@@ -1881,15 +1936,69 @@ textarea {
   color: var(--ink);
 }
 
+.file-context-menu button:hover svg {
+  color: var(--ink-2);
+}
+
 .file-context-menu button.is-danger,
 .file-context-menu button.is-danger svg {
   color: var(--danger);
 }
 
+.file-context-menu button.is-danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.file-context-menu button.is-danger:hover svg {
+  color: var(--danger);
+}
+
 .file-context-divider {
   height: 1px;
-  margin: 4px;
+  margin: 5px 6px;
   background: var(--line);
+}
+
+@keyframes file-menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.file-tooltip {
+  position: fixed;
+  z-index: 140;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 8px 24px -8px rgba(34, 27, 20, 0.28);
+  pointer-events: none;
+  animation: file-tooltip-in 100ms ease-out;
+}
+
+@keyframes file-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .file-delete-message p {
@@ -4018,6 +4127,11 @@ pre:hover>.copy-code-btn,
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: center;
+  }
+
+  .doc-actions {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .device-phone {

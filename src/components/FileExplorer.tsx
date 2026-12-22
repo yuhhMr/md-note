@@ -17,6 +17,7 @@ import {
   type LocalDoc,
   type LocalFolder
 } from '../lib/localDocs';
+import { useFolderExpansion } from '../hooks/useFolderExpansion';
 import { Dialog } from './Dialog';
 import {
   IconChevronDown,
@@ -26,6 +27,7 @@ import {
   IconCopy,
   IconDoc,
   IconDownload,
+  IconExpand,
   IconFilePlus,
   IconFolder,
   IconFolderOpen,
@@ -52,6 +54,7 @@ interface FileExplorerProps {
   onDuplicate: (id: string) => void;
   onExport: (id: string) => void;
   onImportFiles: (files: File[], parentId: string | null) => void;
+  onCloseDocument: () => void;
   notify: (text: string, type?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
 }
@@ -71,10 +74,15 @@ type EditorState =
 interface ContextMenuState {
   x: number;
   y: number;
-  node: ExplorerNode | null;
+  node: ExplorerNode;
 }
 
-const EXPANDED_STORAGE_KEY = 'mdnote:file-explorer.expanded';
+interface TooltipState {
+  text: string;
+  x: number;
+  y: number;
+}
+
 const ROOT_DROP_ID = '__root__';
 
 export function FileExplorer({
@@ -92,10 +100,20 @@ export function FileExplorer({
   onDuplicate,
   onExport,
   onImportFiles,
+  onCloseDocument,
   notify,
   onClose
 }: FileExplorerProps) {
-  const [expanded, setExpanded] = useState<Set<string>>(readExpandedFolders);
+  const {
+    expanded,
+    allCollapsed,
+    toggleAll,
+    toggleFolder,
+    expandFolder,
+    expandFolders,
+    toggleSubtree,
+    getSubtreeState
+  } = useFolderExpansion(folders);
   const [selection, setSelection] = useState<Set<string>>(() =>
     activeId ? new Set([nodeKey('file', activeId)]) : new Set()
   );
@@ -112,9 +130,24 @@ export function FileExplorer({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [deleting, setDeleting] = useState<EntryRef[] | null>(null);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const treeRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const showTooltip = (event: ReactMouseEvent<HTMLElement>, text: string) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const estimatedWidth = Math.min(220, Math.max(60, text.length * 12 + 16));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - estimatedWidth - 8));
+    const below = rect.bottom + 34 <= window.innerHeight;
+    setTooltip({
+      text,
+      x: left,
+      y: below ? rect.bottom + 6 : Math.max(8, rect.top - 32)
+    });
+  };
+
+  const hideTooltip = () => setTooltip(null);
 
   const searching = query.trim().length > 0;
   const visibleNodes = useMemo(
@@ -130,14 +163,6 @@ export function FileExplorer({
     });
     return ids;
   }, [dragNodes, folders]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify([...expanded]));
-    } catch {
-      // 展开状态不可写时不影响文件管理。
-    }
-  }, [expanded]);
 
   useEffect(() => {
     if (!activeId) {
@@ -162,13 +187,7 @@ export function FileExplorer({
         ancestors.push(parentId);
         parentId = byId.get(parentId)?.parentId ?? null;
       }
-      if (ancestors.length > 0) {
-        setExpanded((current) => {
-          const next = new Set(current);
-          ancestors.forEach((id) => next.add(id));
-          return next;
-        });
-      }
+      if (ancestors.length > 0) expandFolders(ancestors);
     }
 
     window.requestAnimationFrame(() => {
@@ -211,7 +230,7 @@ export function FileExplorer({
   };
 
   const beginCreate = (kind: EntryKind, parentId: string | null) => {
-    if (parentId) setExpanded((current) => new Set(current).add(parentId));
+    if (parentId) expandFolder(parentId);
     setEditor({ mode: 'create', kind, parentId, name: getAvailableName(kind, parentId, docs, folders) });
     setEditorError('');
     setContextMenu(null);
@@ -239,15 +258,6 @@ export function FileExplorer({
     }
     setEditor(null);
     setEditorError('');
-  };
-
-  const toggleFolder = (id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   };
 
   const focusNode = (node: ExplorerNode) => {
@@ -322,6 +332,7 @@ export function FileExplorer({
 
   const startDrag = (event: DragEvent<HTMLDivElement>, node: ExplorerNode) => {
     const key = nodeKey(node.kind, node.id);
+    hideTooltip();
     if (!selection.has(key)) selectSingle(node);
     const candidates = selection.has(key) && selection.size > 1
       ? visibleNodes.filter((item) => selection.has(nodeKey(item.kind, item.id)))
@@ -386,20 +397,19 @@ export function FileExplorer({
         .filter((item) => item.parentId !== targetParentId)
         .map((item) => ({ kind: item.kind, id: item.id }));
       if (entries.length > 0) onMove(entries, targetParentId);
-      if (targetParentId) setExpanded((current) => new Set(current).add(targetParentId));
+      if (targetParentId) expandFolder(targetParentId);
     }
     finishDrag();
   };
 
-  const openContextMenu = (event: ReactMouseEvent<HTMLElement>, node: ExplorerNode | null) => {
+  const openContextMenu = (event: ReactMouseEvent<HTMLElement>, node: ExplorerNode) => {
     if (event.target instanceof HTMLInputElement) return;
     event.preventDefault();
     event.stopPropagation();
-    if (node) {
-      const key = nodeKey(node.kind, node.id);
-      if (!selection.has(key)) selectSingle(node);
-    }
+    const key = nodeKey(node.kind, node.id);
+    if (!selection.has(key)) selectSingle(node);
     const rect = event.currentTarget.getBoundingClientRect();
+    setTooltip(null);
     setContextMenu({
       x: event.clientX || rect.left,
       y: event.clientY || rect.bottom,
@@ -581,6 +591,7 @@ export function FileExplorer({
       : [{ kind: menuNode.kind, id: menuNode.id }])
     : [];
   const isBatchMenu = Boolean(menuNode) && menuTargets.length > 1;
+  const menuSubtreeState = menuNode?.kind === 'folder' ? getSubtreeState(menuNode.id) : null;
   const canMoveTargetsToRoot = menuTargets.some((target) => {
     if (target.kind === 'file') return Boolean(docs.find((doc) => doc.id === target.id)?.parentId);
     return Boolean(folders.find((folder) => folder.id === target.id)?.parentId);
@@ -648,6 +659,8 @@ export function FileExplorer({
           type="button"
           className="sidebar-head-toggle"
           aria-expanded={!collapsed}
+          onMouseEnter={(event) => showTooltip(event, collapsed ? '展开文件管理器' : '收起文件管理器')}
+          onMouseLeave={hideTooltip}
           onClick={onToggleCollapse}
         >
           <IconChevronRight />
@@ -659,8 +672,9 @@ export function FileExplorer({
               <button
                 type="button"
                 className="sidebar-icon-btn"
-                title="新建文件"
                 aria-label="新建文件"
+                onMouseEnter={(event) => showTooltip(event, '新建文件')}
+                onMouseLeave={hideTooltip}
                 onClick={() => beginCreate('file', getCreateParent())}
               >
                 <IconFilePlus width={14} height={14} />
@@ -668,8 +682,9 @@ export function FileExplorer({
               <button
                 type="button"
                 className="sidebar-icon-btn"
-                title="新建文件夹"
                 aria-label="新建文件夹"
+                onMouseEnter={(event) => showTooltip(event, '新建文件夹')}
+                onMouseLeave={hideTooltip}
                 onClick={() => beginCreate('folder', getCreateParent())}
               >
                 <IconFolderPlus width={14} height={14} />
@@ -677,15 +692,28 @@ export function FileExplorer({
               <button
                 type="button"
                 className="sidebar-icon-btn"
-                title="全部折叠"
-                aria-label="全部折叠"
-                onClick={() => setExpanded(new Set())}
+                aria-label={allCollapsed ? '全部展开' : '全部折叠'}
+                onMouseEnter={(event) => showTooltip(event, allCollapsed ? '全部展开' : '全部折叠')}
+                onMouseLeave={hideTooltip}
+                onClick={() => {
+                  hideTooltip();
+                  toggleAll();
+                }}
               >
-                <IconCollapse width={14} height={14} />
+                {allCollapsed
+                  ? <IconExpand width={14} height={14} />
+                  : <IconCollapse width={14} height={14} />}
               </button>
             </>
           )}
-          <button type="button" className="sidebar-icon-btn" title="收起侧边栏" aria-label="收起侧边栏" onClick={onClose}>
+          <button
+            type="button"
+            className="sidebar-icon-btn"
+            aria-label="收起侧边栏"
+            onMouseEnter={(event) => showTooltip(event, '收起侧边栏')}
+            onMouseLeave={hideTooltip}
+            onClick={onClose}
+          >
             <IconClose width={14} height={14} />
           </button>
         </div>
@@ -723,8 +751,9 @@ export function FileExplorer({
               <button
                 type="button"
                 className="file-search-clear"
-                title="清空搜索"
                 aria-label="清空搜索"
+                onMouseEnter={(event) => showTooltip(event, '清空搜索')}
+                onMouseLeave={hideTooltip}
                 onClick={() => {
                   changeQuery('');
                   searchRef.current?.focus();
@@ -743,10 +772,15 @@ export function FileExplorer({
                 setSelection(new Set());
                 setCursor(null);
                 setAnchorKey(null);
+                hideTooltip();
                 onClearSelection();
               }
             }}
-            onContextMenu={(event) => openContextMenu(event, null)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              hideTooltip();
+            }}
+            onScroll={hideTooltip}
             onDragOver={handleTreeDragOver}
             onDrop={handleTreeDrop}
             onDragLeave={handleTreeDragLeave}
@@ -820,7 +854,9 @@ export function FileExplorer({
                             type="button"
                             className="file-item"
                             data-node-key={key}
-                            title={node.name}
+                            onMouseEnter={(event) => showTooltip(event, node.name)}
+                            onMouseLeave={hideTooltip}
+                            onMouseDown={hideTooltip}
                             onClick={(event) => handleNodeClick(event, node)}
                             onDoubleClick={() => beginRename(node)}
                           >
@@ -836,8 +872,10 @@ export function FileExplorer({
                           <button
                             type="button"
                             className="file-tree-more"
-                            title="更多操作"
                             aria-label={`${node.name} 更多操作`}
+                            onMouseEnter={(event) => showTooltip(event, '更多操作')}
+                            onMouseLeave={hideTooltip}
+                            onMouseDown={hideTooltip}
                             onClick={(event) => openContextMenu(event, node)}
                           >
                             <IconMore width={14} height={14} />
@@ -882,8 +920,8 @@ export function FileExplorer({
             className="file-context-menu"
             role="menu"
             style={{
-              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 208)),
-              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 320))
+              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 214)),
+              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 360))
             }}
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -891,16 +929,18 @@ export function FileExplorer({
               <>
                 <div className="file-context-summary">已选择 {menuTargets.length} 项</div>
                 {canMoveTargetsToRoot ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => runMenuAction(() => onMove(menuTargets, null))}
-                  >
-                    <IconFolder />
-                    <span className="file-context-label">移到根目录</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => runMenuAction(() => onMove(menuTargets, null))}
+                    >
+                      <IconFolder />
+                      <span className="file-context-label">移到根目录</span>
+                    </button>
+                    <div className="file-context-divider" />
+                  </>
                 ) : null}
-                <div className="file-context-divider" />
                 <button
                   type="button"
                   role="menuitem"
@@ -908,92 +948,102 @@ export function FileExplorer({
                   onClick={() => runMenuAction(() => requestDelete(menuTargets))}
                 >
                   <IconTrash />
-                  <span className="file-context-label">删除 {menuTargets.length} 项</span>
+                  <span className="file-context-label">删除选中项</span>
                   <span className="file-context-shortcut">Delete</span>
                 </button>
               </>
-            ) : (
+            ) : menuNode ? (
               <>
-                {menuNode?.kind !== 'file' ? (
+                {menuNode.kind === 'folder' ? (
                   <>
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('file', menuNode?.id ?? null))}>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('file', menuNode.id))}>
                       <IconFilePlus />
                       <span className="file-context-label">新建文件</span>
                     </button>
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('folder', menuNode?.id ?? null))}>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginCreate('folder', menuNode.id))}>
                       <IconFolderPlus />
                       <span className="file-context-label">新建文件夹</span>
                     </button>
-                    {menuNode ? <div className="file-context-divider" /> : null}
+                    <div className="file-context-divider" />
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => toggleSubtree(menuNode.id))}>
+                      {menuSubtreeState === 'collapsed' ? <IconExpand /> : <IconCollapse />}
+                      <span className="file-context-label">
+                        {menuSubtreeState === 'collapsed' ? '全部展开' : '全部折叠'}
+                      </span>
+                    </button>
                   </>
                 ) : null}
 
-                {menuNode ? (
+                <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginRename(menuNode))}>
+                  <IconPen />
+                  <span className="file-context-label">重命名</span>
+                  <span className="file-context-shortcut">F2</span>
+                </button>
+
+                {menuNode.kind === 'file' ? (
                   <>
-                    {menuNode.kind === 'file' ? (
-                      <>
-                        <button type="button" role="menuitem" onClick={() => runMenuAction(() => onDuplicate(menuNode.id))}>
-                          <IconCopy />
-                          <span className="file-context-label">创建副本</span>
-                        </button>
-                        <button type="button" role="menuitem" onClick={() => runMenuAction(() => onExport(menuNode.id))}>
-                          <IconDownload />
-                          <span className="file-context-label">导出 Markdown</span>
-                        </button>
-                      </>
-                    ) : null}
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => { void copyPath(menuNode); })}>
-                      <IconLink />
-                      <span className="file-context-label">复制路径</span>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => onDuplicate(menuNode.id))}>
+                      <IconCopy />
+                      <span className="file-context-label">创建副本</span>
                     </button>
-                    <div className="file-context-divider" />
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => beginRename(menuNode))}>
-                      <IconPen />
-                      <span className="file-context-label">重命名</span>
-                      <span className="file-context-shortcut">F2</span>
-                    </button>
-                    {menuNode.parentId ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => runMenuAction(() => onMove([{ kind: menuNode.kind, id: menuNode.id }], null))}
-                      >
-                        <IconFolder />
-                        <span className="file-context-label">移到根目录</span>
-                      </button>
-                    ) : null}
-                    <div className="file-context-divider" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="is-danger"
-                      onClick={() => runMenuAction(() => requestDelete([{ kind: menuNode.kind, id: menuNode.id }]))}
-                    >
-                      <IconTrash />
-                      <span className="file-context-label">删除</span>
-                      <span className="file-context-shortcut">Delete</span>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => onExport(menuNode.id))}>
+                      <IconDownload />
+                      <span className="file-context-label">导出为 Markdown</span>
                     </button>
                   </>
-                ) : (
+                ) : null}
+
+                <button type="button" role="menuitem" onClick={() => runMenuAction(() => { void copyPath(menuNode); })}>
+                  <IconLink />
+                  <span className="file-context-label">复制路径</span>
+                </button>
+
+                {menuNode.parentId ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runMenuAction(() => onMove([{ kind: menuNode.kind, id: menuNode.id }], null))}
+                  >
+                    <IconFolder />
+                    <span className="file-context-label">移到根目录</span>
+                  </button>
+                ) : null}
+
+                {menuNode.kind === 'file' && menuNode.id === activeId ? (
                   <>
                     <div className="file-context-divider" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => runMenuAction(() => setExpanded(new Set(folders.map((folder) => folder.id))))}
-                    >
-                      <IconChevronDown />
-                      <span className="file-context-label">全部展开</span>
-                    </button>
-                    <button type="button" role="menuitem" onClick={() => runMenuAction(() => setExpanded(new Set()))}>
-                      <IconCollapse />
-                      <span className="file-context-label">全部折叠</span>
+                    <button type="button" role="menuitem" onClick={() => runMenuAction(onCloseDocument)}>
+                      <IconClose />
+                      <span className="file-context-label">关闭文件</span>
                     </button>
                   </>
-                )}
+                ) : null}
+
+                <div className="file-context-divider" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  onClick={() => runMenuAction(() => requestDelete([{ kind: menuNode.kind, id: menuNode.id }]))}
+                >
+                  <IconTrash />
+                  <span className="file-context-label">删除</span>
+                  <span className="file-context-shortcut">Delete</span>
+                </button>
               </>
-            )}
+            ) : null}
           </div>
+        </div>,
+        document.body
+      ) : null}
+
+      {tooltip && !contextMenu ? createPortal(
+        <div
+          className="file-tooltip"
+          data-scheme={document.querySelector('.app')?.getAttribute('data-scheme') ?? 'light'}
+          style={{ left: tooltip.x, top: tooltip.y }}
+        >
+          {tooltip.text}
         </div>,
         document.body
       ) : null}
@@ -1194,11 +1244,4 @@ function buildFilteredNodes(docs: LocalDoc[], folders: LocalFolder[], rawQuery: 
   return walk(null, 0, false).nodes;
 }
 
-function readExpandedFolders(): Set<string> {
-  try {
-    const value = JSON.parse(localStorage.getItem(EXPANDED_STORAGE_KEY) ?? '[]') as unknown;
-    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
+

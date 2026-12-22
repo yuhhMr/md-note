@@ -99,6 +99,17 @@ export function IconCollapse(props: IconProps) {
   );
 }
 
+export function IconExpand(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <polyline points="7 8 12 3 17 8" />
+      <polyline points="7 16 12 21 17 16" />
+      <line x1="5" y1="8" x2="5" y2="16" />
+      <line x1="19" y1="8" x2="19" y2="16" />
+    </Svg>
+  );
+}
+
 export function IconSearch(props: IconProps) {
   return (
     <Svg {...props}>
