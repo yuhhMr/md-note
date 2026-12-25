@@ -109,7 +109,26 @@
 - 现有样式已覆盖弹窗、编辑器、主题面板和响应式布局，本次没有为了减少少量 CSS 而增加构建依赖
 - 后续若自定义主题编辑器、设置中心和跨端组件显著增多，再评估 Tailwind CSS 4 + Vite 插件：仅在构建期生成样式，用 `@theme` 映射现有变量，关闭或隔离 Preflight，禁止进入文章最终 HTML，不使用运行时 CDN
 
-## 七、最终编译与分发方案（最后实施）
+## 七、AI 模型管理与翻译能力（v0.5）
+
+**目标**：玄武后端自助接入 OpenAI 格式模型，墨笺提供划词翻译、发音、收藏与历史。详细方案见 [docs/ai-model-translation-plan.md](docs/ai-model-translation-plan.md)。
+
+- 模型管理（玄武 `ai` 模块）
+  - `ai_model`：展示名、provider、base_url、api_key（加密存储、不回显）、model_name、类型（chat/tts）、温度、超时、默认标记、启停
+  - `ai_call_log`：场景、模型、字符数、token、耗时、成功与否、错误码
+  - 管理接口：CRUD、启停、设为默认、连通性测试；权限点 `ai:model:*`，菜单「AI 能力 / 模型管理」
+- 模型接入（Spring AI）
+  - `spring-ai-bom` + `spring-ai-starter-model-openai`，按数据库配置动态构建 `OpenAiChatModel` 并按 id 缓存，改配置不需要重启
+  - 兼容任意实现 `/v1/chat/completions` 的服务（OpenAI、DeepSeek、vLLM、Ollama `/v1`、OneAPI 网关等）
+  - 统一超时、重试、熔断与备用模型；Redis 做用户级 QPS 与日配额
+- 划词翻译（墨笺）
+  - 选区浮条 → 译文卡片（原文、译文、音标/词性、语言切换）
+  - 发音：服务端 TTS 优先（音频按 hash 缓存），失败回退浏览器 `speechSynthesis`
+  - 收藏与翻译历史：服务端存储，支持搜索、复制、重播、删除，收藏置顶
+  - 未登录沿用点赞的分流方式：入口可见但引导登录，不产生服务端记录
+- 非目标：对话式写作助手、润色/续写、RAG、计费账单、语音识别
+
+## 八、最终编译与分发方案（最后实施）
 
 **原则**：Web 功能、主题格式、渲染内核和接口契约稳定后再启动；桌面与移动端复用同一份 `dist` 前端，不为各端复制业务逻辑。
 
@@ -134,6 +153,7 @@
 | v0.2 | 登录体系与设置中心、主题前端化、新增 5 套书卷主题 |
 | v0.3 | 媒体存储（OSS/OBS/COS）、渲染内核 WASM 化、图片格式与体积策略 |
 | v0.4 | 自定义主题编辑器、主题市场、文档云同步与历史版本 |
+| v0.5 | AI 模型管理（Spring AI + OpenAI 兼容接入）、划词翻译、发音、收藏与翻译历史 |
 | v1.0 | Web 功能冻结后评估并接入 Tauri 2 / Capacitor，完成 PC、Android、iOS 签名与分发 |
 
 ## 约束与原则
